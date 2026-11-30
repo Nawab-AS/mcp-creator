@@ -63,7 +63,7 @@ func (f *Files) ProjectDBPath(projectName string) string {
 }
 
 func (f *Files) ModelStorageDirectory(modelName string) string {
-	configDirectory := f.GetStoragePath("projects")
+	configDirectory := f.GetStoragePath("models")
 
-	return filepath.Join(configDirectory, "models", Hash(modelName))
+	return filepath.Join(configDirectory, Hash(modelName))
 }

@@ -30,9 +30,10 @@ type Project struct {
 }
 
 type ProjectManager struct {
-	Projects []Project
-	models   []Model
-	Files    *files.Files
+	Projects      []Project
+	models        []Model
+	Files         *files.Files
+	StatusChanged func(UUID string, status mcpServer.StatusType)
 }
 
 func CreateProjectManager(fileHelpers ...*files.Files) *ProjectManager {

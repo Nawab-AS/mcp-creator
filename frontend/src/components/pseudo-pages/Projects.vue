@@ -2,11 +2,11 @@
 import { ref, onBeforeUnmount, onMounted, toRaw, watch } from 'vue'
 import SideModal from '../sideModal.vue'
 
-import { GetProjects, GetModels, ModifyProject, CreateProject, DeleteProject as DeleteProjectFunc, ReindexProject as ReindexProjectFunc, SelectDirDialog, GetAvailablePort } from '../../../wailsjs/go/main/App'
-import { EventsOn } from '../../../wailsjs/runtime/runtime'
-import type { backend } from '../../../wailsjs/go/models'
+import { Events } from '@wailsio/runtime'
+import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../../bindings/mcp-creator/backend/backend'
+import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
 
-const projects = ref<backend.Project[]>([])
+const projects = ref<ProjectSummary[]>([])
 const models = ref<string[]>([])
 
 onMounted(async () => await refreshProjects(false))
@@ -27,7 +27,8 @@ async function refreshModels() {
 }
 
 const unsubscribeModelEvents = [
-    EventsOn("completed", (operation: string) => {
+    Events.On("completed", event => {
+        const [operation] = event.data as [string, string]
         if (operation === "model-download" || operation === "model-delete") {
             void refreshModels()
         }
@@ -65,7 +66,7 @@ const settingsModal = ref({
     initialName: '',
     type: 'Modify' as 'Modify' | 'Create',
     error: '',
-    project: null as backend.Project | null,
+    project: null as ProjectSummary | null,
 })
 
 watch(
@@ -111,20 +112,20 @@ watch(
     },
 )
 
-async function toggleStar(projectName: string) {
-    const project = projects.value.find(p => p.name === projectName)
+async function toggleStar(projectID: string) {
+    const project = projects.value.find(p => p.id === projectID)
     if (!project) return
     if (project) {
         project.star = !project.star
     }
-    const result = await ModifyProject(projectName, 'star', project.star)
+    const result = await ModifyProject(projectID, 'star', project.star)
     if (result.statusCode !== 200) {
         console.error(`Failed to modify project: ${result.message}`)
     }
 }
 
-function openOptions(projectName: string) {
-    const project = projects.value.find(p => p.name === projectName)
+function openOptions(projectID: string) {
+    const project = projects.value.find(p => p.id === projectID)
     if (!project) return
 
     settingsModal.value = {
@@ -132,7 +133,7 @@ function openOptions(projectName: string) {
         initialName: project.name,
         type: 'Modify',
         error: '',
-        project: structuredClone(toRaw(project)) as backend.Project, // deep copy
+        project: structuredClone(toRaw(project)) as ProjectSummary,
     }
 }
 
@@ -162,7 +163,7 @@ async function updateModifiedProjects(cancelled: boolean = false) {
         return
 
     } else if (settingsModal.value.type === 'Modify') {
-        let project = projects.value.find(p => p.name === settingsModal.value.initialName)
+        const project = projects.value.find(p => p.id === settingsModal.value.project?.id)
 
         if (!project || !settingsModal.value.project) { // unlikely but just in case
             settingsModal.value.open = false
@@ -173,7 +174,7 @@ async function updateModifiedProjects(cancelled: boolean = false) {
 
         // if the name changed, update first to avoid conflicts
         if (project.name !== updatedProject.name) {
-            const result = await ModifyProject(project.name, 'name', updatedProject.name)
+            const result = await ModifyProject(project.id, 'name', updatedProject.name)
             if (result.statusCode !== 200) {
                 settingsModal.value.error = result.message
                 return true
@@ -181,10 +182,15 @@ async function updateModifiedProjects(cancelled: boolean = false) {
             project.name = updatedProject.name
         }
 
-        const keys = Object.keys(updatedProject) as (keyof backend.Project)[]
-        for (const key of keys) {
-            if (project[key] !== updatedProject[key]) {
-                const result = await ModifyProject(project.name, key, updatedProject[key])
+        const changes: Array<[string, string | number | boolean]> = [
+            ['star', updatedProject.star],
+            ['model', updatedProject.modelUsed],
+            ['port', updatedProject.port],
+        ]
+        for (const [attribute, value] of changes) {
+            const currentValue = attribute === 'model' ? project.modelUsed : project[attribute as 'star' | 'port']
+            if (currentValue !== value) {
+                const result = await ModifyProject(project.id, attribute, value)
                 if (result.statusCode !== 200) {
                     settingsModal.value.error = result.message
                     return true
@@ -205,8 +211,10 @@ async function selectProjectDirectory(title: string) {
     }
 }
 
-async function DeleteProject(projectName: string) {
-    const result = await DeleteProjectFunc(projectName)
+async function DeleteProject(projectID: string) {
+    const project = projects.value.find(item => item.id === projectID)
+    if (!project) return
+    const result = await DeleteProjectFunc(project.id)
     if (result.statusCode !== 200) {
         settingsModal.value.error = result.message
         return
@@ -215,20 +223,23 @@ async function DeleteProject(projectName: string) {
     await refreshProjects(false)
 }
 
-async function ReindexProject(projectName: string) {
+async function ReindexProject(projectID: string) {
     settingsModal.value.open = false
-    ReindexProjectFunc(projectName)
+    const project = projects.value.find(item => item.id === projectID)
+    if (project) ReindexProjectFunc(project.id)
     await refreshProjects(false)
 }
 
 async function createProjectModal() {
-    let project: backend.Project = {
+    let project: ProjectSummary = {
+        id: '',
         name: '',
         path: '',
         star: false,
         port: await GetAvailablePort(),
         lastModified: new Date().toISOString(),
         modelUsed: '',
+        status: 1,
     }
 
     settingsModal.value = {
@@ -271,9 +282,9 @@ async function createProjectModal() {
                 </tr>
             </thead>
             <tbody>
-                <tr v-for="project in projects" :key="project.name">
+                <tr v-for="project in projects" :key="project.id">
                     <td class="padding"></td>
-                    <td @click="toggleStar(project.name)">
+                    <td @click="toggleStar(project.id)">
                         <img src="../../assets/images/star.svg" alt="starred" 
                             :class="{ 'unstarred': !project.star, 'star': true }">
                     </td>
@@ -283,7 +294,7 @@ async function createProjectModal() {
                     </td>
                     <td>{{ friendlyDate(project.lastModified) }}</td>
                     <td>{{ project.modelUsed }}</td>
-                    <td @click="openOptions(project.name)">
+                    <td @click="openOptions(project.id)">
                         <img src="../../assets/images/options.svg" alt="options" class="options">
                     </td>
                 </tr>
@@ -333,8 +344,8 @@ async function createProjectModal() {
                 <p class="error" v-if="settingsModal.error && !settingsModal.error.startsWith('name: ') && !settingsModal.error.startsWith('path: ') && !settingsModal.error.startsWith('model: ') && !settingsModal.error.startsWith('port: ')">{{ settingsModal.error }}</p>
                 <br /><br />
                 <span v-if="settingsModal.type === 'Modify'" class="project-actions">
-                    <button type="button" id="reindex" @click="ReindexProject(settingsModal.project.name)">Reindex</button>
-                    <button type="button" id="delete" @click="DeleteProject(settingsModal.project.name)">Delete</button>
+                    <button type="button" id="reindex" @click="ReindexProject(settingsModal.project.id)">Reindex</button>
+                    <button type="button" id="delete" @click="DeleteProject(settingsModal.project.id)">Delete</button>
                 </span>
             </div>
         </SideModal>

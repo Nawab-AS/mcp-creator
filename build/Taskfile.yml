@@ -1,0 +1,74 @@
+version: '3'
+
+tasks:
+  go:mod:tidy:
+    summary: Runs go module tidy
+    internal: true
+    run: once
+    cmds:
+      - go mod tidy
+
+  install:frontend:deps:
+    summary: Installs frontend dependencies
+    run: once
+    dir: frontend
+    sources:
+      - package.json
+      - package-lock.json
+    generates:
+      - node_modules/**/*
+    preconditions:
+      - sh: npm --version
+        msg: npm is required. Install Node.js to continue.
+    cmds:
+      - npm install
+
+  generate:bindings:
+    summary: Generates Wails v3 frontend bindings
+    run: once
+    deps:
+      - task: go:mod:tidy
+    sources:
+      - "**/*.go"
+      - go.mod
+      - go.sum
+      - frontend/bindings/**/*
+    generates:
+      - frontend/bindings/**/*
+    cmds:
+      - wails3 generate bindings -ts -clean=true ./...
+
+  generate:icons:
+    summary: Generates platform application icons
+    run: once
+    dir: build
+    sources:
+      - appicon.png
+    generates:
+      - darwin/icons.icns
+      - windows/icon.ico
+    cmds:
+      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
+
+  build:frontend:
+    summary: Builds the frontend bundle
+    dir: frontend
+    deps:
+      - task: install:frontend:deps
+      - task: generate:bindings
+    sources:
+      - "**/*"
+      - exclude: node_modules/**/*
+    generates:
+      - dist/**/*
+    cmds:
+      - npm run build
+      - touch dist/.gitkeep
+
+  dev:frontend:
+    summary: Runs the Vite development server
+    dir: frontend
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - npm run dev -- --host 127.0.0.1 --port {{.VITE_PORT}} --strictPort

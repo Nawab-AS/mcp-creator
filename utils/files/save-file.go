@@ -23,12 +23,15 @@ func (f *Files) WriteStructToFile[T any](data T, filePath ...string) error {
 	if len(filePath) == 0 {
 		return fmt.Errorf("file path is required")
 	}
+
+	noLock := filePath[len(filePath)-1] == "no-lock"
+	if noLock {
+		filePath = filePath[:len(filePath)-1]
+	}
 	fullFilePath := f.GetFileStoragePath(filePath...)
-	if filePath[len(filePath)-1] != "no-lock" {
+	if !noLock {
 		mutex := f.Mutex(fullFilePath).Lock()
 		defer mutex.Unlock()
-	} else {
-		fullFilePath = f.GetFileStoragePath(filePath[:len(filePath)-1]...)
 	}
 
 	file, err := os.Create(fullFilePath)
@@ -49,12 +52,15 @@ func (f *Files) ReadStructFromFile[T any](filePath ...string) (T, error) {
 		var data T
 		return data, fmt.Errorf("file path is required")
 	}
+
+	noLock := filePath[len(filePath)-1] == "no-lock"
+	if noLock {
+		filePath = filePath[:len(filePath)-1]
+	}
 	fullFilePath := f.GetFileStoragePath(filePath...)
-	if filePath[len(filePath)-1] != "no-lock" {
+	if !noLock {
 		mutex := f.Mutex(fullFilePath).Lock()
 		defer mutex.Unlock()
-	} else {
-		fullFilePath = f.GetFileStoragePath(filePath[:len(filePath)-1]...)
 	}
 
 	var data T

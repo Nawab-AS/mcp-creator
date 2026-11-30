@@ -1,0 +1,64 @@
+version: '3'
+
+includes:
+  common: ../Taskfile.yml
+
+vars:
+  CROSS_IMAGE: wails-cross
+
+tasks:
+  build:
+    summary: Builds the Windows application
+    cmds:
+      - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
+        vars:
+          ARCH: '{{.ARCH}}'
+          DEV: '{{.DEV}}'
+          CGO_ENABLED: '{{.CGO_ENABLED}}'
+    vars:
+      CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
+
+  build:native:
+    summary: Builds the Windows application natively or with Go cross-compilation
+    internal: true
+    deps:
+      - task: common:go:mod:tidy
+      - task: common:build:frontend
+      - task: common:generate:icons
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - go build {{.BUILD_FLAGS}} -o '{{.BIN_DIR}}/{{.APP_NAME}}.exe'
+    vars:
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+    env:
+      GOOS: windows
+      GOARCH: '{{.ARCH | default ARCH}}'
+      CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
+
+  build:docker:
+    summary: Cross-compiles Windows with CGO using Docker
+    internal: true
+    deps:
+      - task: common:build:frontend
+      - task: common:generate:icons
+    preconditions:
+      - sh: docker info >/dev/null 2>&1
+        msg: Docker is required for Windows CGO cross-compilation.
+      - sh: docker image inspect {{.CROSS_IMAGE}} >/dev/null 2>&1
+        msg: Docker image '{{.CROSS_IMAGE}}' not found. Run 'wails3 task setup:docker'.
+    cmds:
+      - docker run --rm -v '{{.ROOT_DIR}}:/app' {{.DOCKER_MOUNTS}} -e APP_NAME='{{.APP_NAME}}' {{.CROSS_IMAGE}} windows {{.DOCKER_ARCH}}
+      - mkdir -p {{.BIN_DIR}}
+    vars:
+      DOCKER_ARCH: '{{.ARCH | default "amd64"}}'
+      DOCKER_MOUNTS:
+        sh: 'wails3 tool docker-mounts'
+
+  run:
+    deps:
+      - task: build
+        vars:
+          DEV: "true"
+          CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
+    cmds:
+      - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'

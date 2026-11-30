@@ -3,110 +3,62 @@ package backend
 import (
 	"context"
 	"fmt"
-	"mcp-creator/backend/mcpserver"
-	"mcp-creator/utils"
-	"os/exec"
-	"runtime"
-	"strings"
+	"log"
+	"mcp-creator/utils/projects"
+	mcpServer "mcp-creator/utils/projects/mcp-server"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-var Utils *utils.Utils
-var Events *application.EventManager
-
 type Backend struct {
-	app     *application.App // wails app instance
-	servers map[string]*mcpserver.Server
+	app            *application.App
+	mainWindow     application.Window
+	projectManager *projects.ProjectManager
 }
 
-func (b *Backend) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
-	Events = b.app.Event
-	b.registerCloseHandler()
+func New(app *application.App) *Backend {
+	return &Backend{app: app}
+}
 
-	// Start onnxruntime
-	go func() {
-		if err := mcpserver.OnnxStartup(); err != nil {
-			fmt.Printf("Error during ONNX Runtime startup: %v\n", err)
-			b.ShowInfoDialog(err.Error())
-			return
-		}
-		b.InitProjects()
-	}()
+func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
+	b.registerCloseHandler()
+	b.projectManager = projects.CreateProjectManager()
+	b.projectManager.StatusChanged = func(UUID string, status mcpServer.StatusType) {
+		b.app.Event.Emit("project-status", UUID, frontendStatus(status))
+	}
+	if err := b.projectManager.LoadFromDisk(); err != nil {
+		return fmt.Errorf("initialize project manager: %w", err)
+	}
+	go b.startRuntimeAndProjects()
 
 	return nil
 }
 
+func (b *Backend) startRuntimeAndProjects() {
+	err := mcpServer.OnnxStartup(func(event, operation string, progress float32) {
+		if event == "error" {
+			b.emitProgressUpdate(operation, "ONNX Runtime", "Failed", 0, false, "ONNX Runtime setup failed")
+			return
+		}
+
+		b.emitProgressUpdate(operation, "ONNX Runtime", progressStatus(operation, event), progress, event == "completed", "")
+	})
+	if err != nil {
+		b.showInfoDialog(err.Error())
+		return
+	}
+
+	if result := b.projectManager.StartAllProjects(); result.IsErr {
+		log.Printf("start saved projects: %s", result.Message)
+		b.showInfoDialog(result.Message)
+	}
+}
+
 func (b *Backend) ServiceShutdown() {
-	for name, server := range b.servers {
-		if err := server.Close(); err != nil {
-			fmt.Printf("Error stopping project %s: %v\n", name, err)
-		}
+	if b.projectManager == nil {
+		return
 	}
-}
-
-// used from frontend (it doesn't have authority to set the clipboard directly)
-func (b *Backend) CopyToClipboard(text string) {
-	b.app.Clipboard.SetText(text)
-}
-
-// used from ./mcp-server (it does not have access to the wails context)
-func (b *Backend) ShowInfoDialog(message string) {
-	b.app.Dialog.Info().
-		SetTitle("MCP Creator").
-		SetMessage(message).
-		Show()
-}
-
-func (b *Backend) Uninstall() {
-	// Stop all servers
-	for name, server := range b.servers {
-		if err := server.Close(); err != nil {
-			fmt.Printf("Error stopping project %s: %v\n", name, err)
-		}
+	if result := b.projectManager.StopAllProjects(); result.IsErr {
+		log.Printf("stop projects during shutdown: %s", result.Message)
 	}
-
-	b.servers = map[string]*mcpserver.Server{} // Clear the servers map (stops any duplicate closing)
-	projects = nil                             // TODO: review this
-
-	err := Utils.Uninstall()
-	if err != nil {
-		b.ShowInfoDialog("Error during uninstall: " + err.Error())
-	}
-
-	b.forceClose()
-}
-
-func (b *Backend) OpenStorageDir() {
-	configPath := Utils.Files.GetStoragePath()
-
-	var cmd *exec.Cmd
-
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", configPath)
-	case "windows":
-		// Explorer requires backslashes for local paths on Windows
-		configPath = strings.ReplaceAll(configPath, "/", "\\")
-		cmd = exec.Command("explorer", configPath)
-	case "linux":
-		cmd = exec.Command("xdg-open", configPath)
-	default:
-		cmd = exec.Command("xdg-open", configPath)
-	}
-
-	cmd.Start()
-}
-
-func (b *Backend) SelectDirDialog(title string) string {
-	dir, err := b.app.Dialog.OpenFile().
-		SetTitle(title).
-		CanChooseDirectories(true).
-		CanChooseFiles(false).
-		PromptForSingleSelection()
-	if err != nil {
-		return ""
-	}
-
-	return dir
 }

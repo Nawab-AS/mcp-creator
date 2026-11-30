@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { EventsOn } from "../../wailsjs/runtime/runtime"
-import { StartBackend } from "../../wailsjs/go/main/App"
+import { Events } from "@wailsio/runtime"
 import { onBeforeUnmount, ref } from "vue"
 
-type Operation = "model-download" | "model-delete" | "onnxruntime-download" | "project-index"
-
 type Update = {
-    operation: Operation
-    modelName: string
+    id: string
+    operation: string
+    name: string
+    status: string
     progress: number
     complete: boolean
     error?: string
@@ -15,108 +14,45 @@ type Update = {
 
 const updates = ref<Update[]>([])
 
-function getUpdate(operation: Operation, modelName: string) {
-    return updates.value.find((update) => update.operation === operation && update.modelName === modelName)
-}
+const unsubscribe = Events.On("progress-update", event => {
+    const payload = event.data as unknown
+    const update = (Array.isArray(payload) ? payload[0] : payload) as Update
+    if (!update || typeof update.id !== "string") return
+    const index = updates.value.findIndex(item => item.id === update.id)
 
-function removeUpdate(operation: Operation, modelName: string) {
-    updates.value = updates.value.filter((update) => update.operation !== operation || update.modelName !== modelName)
-}
-
-function startUpdate(operation: Operation, modelName: string) {
-    const existingUpdate = getUpdate(operation, modelName)
-    if (existingUpdate) {
-        existingUpdate.progress = 0
-        existingUpdate.complete = false
-        existingUpdate.error = undefined
-        return
+    if (index === -1) {
+        updates.value.push(update)
+    } else {
+        updates.value[index] = update
     }
 
-    updates.value.push({ operation, modelName, progress: 0, complete: false })
-}
-
-function setProgress(operation: Operation, modelName: string, progress: number) {
-    let update = getUpdate(operation, modelName)
-    if (!update) {
-        startUpdate(operation, modelName)
-        update = getUpdate(operation, modelName)
+    if (update.complete) {
+        setTimeout(() => {
+            updates.value = updates.value.filter(item => item.id !== update.id)
+        }, 2000)
+    } else if (update.error) {
+        setTimeout(() => {
+            updates.value = updates.value.filter(item => item.id !== update.id)
+        }, 4000)
     }
-
-    update!.progress = Math.max(0, Math.min(progress, 1))
-}
-
-function completeUpdate(operation: Operation, modelName: string) {
-    let update = getUpdate(operation, modelName)
-    if (!update) {
-        startUpdate(operation, modelName)
-        update = getUpdate(operation, modelName)
-    }
-
-    update!.progress = 1
-    update!.complete = true
-    update!.error = undefined
-    setTimeout(() => {
-        removeUpdate(operation, modelName)
-    }, 2000)
-}
-
-function errorUpdate(operation: Operation, modelName: string, error: string) {
-    let update = getUpdate(operation, modelName)
-    if (!update) {
-        startUpdate(operation, modelName)
-        update = getUpdate(operation, modelName)
-    }
-
-    update!.complete = false
-    update!.error = error
-    setTimeout(() => {
-        removeUpdate(operation, modelName)
-    }, 4000)
-}
-
-const unsubscribeListeners = [
-    EventsOn("started", (operation: Operation, name = operation) => startUpdate(operation, name)),
-    EventsOn("progress", (operation: Operation, nameOrProgress: string | number, progress?: number) => {
-        const name = typeof nameOrProgress === "string" ? nameOrProgress : operation
-        setProgress(operation, name, progress ?? (typeof nameOrProgress === "number" ? nameOrProgress : 0))
-    }),
-    EventsOn("completed", (operation: Operation, name = operation) => completeUpdate(operation, name)),
-    EventsOn("error", (operation: Operation, nameOrMessage: string, errorMessage?: string) => {
-        const name = errorMessage === undefined ? operation : nameOrMessage
-        errorUpdate(operation, name, errorMessage ?? nameOrMessage)
-    }),
-]
-
-StartBackend()
-
-onBeforeUnmount(() => {
-    unsubscribeListeners.forEach((unsubscribe) => unsubscribe())
 })
+
+onBeforeUnmount(unsubscribe)
 </script>
 
 <template>
     <section id="progress-updates" aria-live="polite" aria-label="Model activity">
         <TransitionGroup name="progress-update" tag="div" class="updates-list">
-            <article v-for="update in updates" :key="`${update.operation}-${update.modelName}`" class="progress-update" :class="{ complete: update.complete, error: update.error }">
+            <article v-for="update in updates" :key="update.id" class="progress-update" :class="{ complete: update.complete, error: update.error }">
                 <div class="update-header">
                     <p>
-                        <span class="update-status">
-                            <!-- beginning -->
-                            <span v-if="update.error">Fail</span>
-                            <span v-else-if="update.operation === 'project-index'">Index</span>
-                            <span v-else-if="update.operation === 'onnxruntime-download' || update.operation === 'model-download'">Download</span>
-                            <span v-else-if="update.operation === 'model-delete'">Delet</span>
-                            
-                            <!-- ending -->
-                            <span v-if="update.complete && !update.error">ed</span>
-                            <span v-else>ing</span>
-                        </span>
-                        <span class="model-name">{{ update.modelName == "onnxruntime-download" ? "Indexing Runtime" : update.modelName }}</span>
+                        <span class="update-status">{{ update.status }}</span>
+                        <span class="model-name">{{ update.name }}</span>
                         <span v-if="update.error" class="error-message" :title="update.error">{{ update.error }}</span>
                     </p>
                     <span class="progress-value">{{ Math.round(update.progress * 100) }}%</span>
                 </div>
-                <div class="progress-bar" :aria-label="`${update.modelName}: ${Math.round(update.progress * 100)}%`">
+                <div class="progress-bar" :aria-label="`${update.name}: ${Math.round(update.progress * 100)}%`">
                     <div class="progress" :style="{ width: (update.progress * 100) + '%' }"></div>
                 </div>
             </article>
@@ -133,10 +69,12 @@ onBeforeUnmount(() => {
     padding: 10px;
     overflow-y: auto;
     max-height: 200px;
+    margin-top: auto;
 }
 
 .updates-list {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 10px;
 }
 

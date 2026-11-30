@@ -21,13 +21,11 @@ func main() {
 	// Create an instance of the app structure
 	app := application.New(application.Options{
 		Name: "mcp-creator",
-		Services: []application.Service{
-			application.NewService(&backend.Backend{}),
-		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
 	})
+	app.RegisterService(application.NewService(backend.New(app)))
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:         "MCP-Creator",

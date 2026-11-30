@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { GetProjects, CopyToClipboard } from '../../../wailsjs/go/main/App'
-import { EventsOn } from '../../../wailsjs/runtime/runtime'
-import type { backend } from '../../../wailsjs/go/models'
+import { Events } from '@wailsio/runtime'
+import { CopyToClipboard, GetProjects } from '../../../bindings/mcp-creator/backend/backend'
+import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
 
-const projects = ref<backend.Project[]>([])
+const projects = ref<ProjectSummary[]>([])
 const loading = ref(true)
 const error = ref('')
 
@@ -21,8 +21,9 @@ async function refreshProjects() {
     }
 }
 
-const unsubscribeStatus = EventsOn('project-status', (projectName: string, status: number) => {
-    const project = projects.value.find(item => item.name === projectName)
+const unsubscribeStatus = Events.On('project-status', event => {
+    const [projectID, status] = event.data as [string, number]
+    const project = projects.value.find(item => item.id === projectID)
     if (project) {
         project.status = status
     } else {

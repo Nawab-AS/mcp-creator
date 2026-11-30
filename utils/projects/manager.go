@@ -6,19 +6,17 @@ import (
 	"math"
 	"mcp-creator/utils/network"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"strings"
 	"uuid"
 )
 
-func (pm *ProjectManager) Init() {
-	pm.LoadFromFiles()
-}
-
-func (pm *ProjectManager) LoadFromFiles() {
-	mutex := pm.Files.Mutex("projects-manager")
+func (pm *ProjectManager) LoadFromDisk() error {
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
-	// Load projects (or create default projects if the file doesn't exist)
-	pm.Files.SyncStructToFile(&pm.Projects, "projects.json")
+	if err := pm.Files.SyncStructToFile(&pm.Projects, "projects.json"); err != nil {
+		return fmt.Errorf("load projects: %w", err)
+	}
 
 	// Load models (or create default models if the file doesn't exist)
 	if len(pm.models) == 0 { // load default models (deep copy)
@@ -28,7 +26,57 @@ func (pm *ProjectManager) LoadFromFiles() {
 		}
 	}
 
-	pm.Files.SyncStructToFile(&pm.models, "models.json")
+	if err := pm.Files.SyncStructToFile(&pm.models, "models.json"); err != nil {
+		return fmt.Errorf("load models: %w", err)
+	}
+
+	for index := range pm.Projects {
+		saved := pm.Projects[index]
+		UUID := saved.UUID
+		onStatusChange := func(oldStatus, newStatus mcpServer.StatusType) {
+			pm.OnStatusChange(oldStatus, newStatus, UUID)
+		}
+		project, err := CreateProject(UUID, saved.Name, saved.Path, saved.Model, saved.Port, onStatusChange, pm.Files)
+		if err != nil {
+			return fmt.Errorf("restore project %q: %w", saved.Name, err)
+		}
+		project.Star = saved.Star
+		project.LastModified = saved.LastModified
+		pm.Projects[index] = *project
+	}
+	return nil
+}
+
+func (pm *ProjectManager) StartAllProjects() network.Response {
+	for _, project := range pm.Projects {
+		if res := project.Start(); res.IsErr {
+			return network.NewResponse(true, fmt.Sprintf("error starting project %s: %s", project.UUID, res.Message))
+		}
+	}
+	return network.NewResponse(false, "All projects started successfully")
+}
+
+func (pm *ProjectManager) HasRunningProjects() bool {
+	for i := range pm.Projects {
+		status := pm.Projects[i].Status
+		if status == mcpServer.Status.Online || status == mcpServer.Status.Starting {
+			return true
+		}
+	}
+	return false
+}
+
+func (pm *ProjectManager) StopAllProjects() network.Response {
+	var failures []string
+	for i := range pm.Projects {
+		if res := pm.Projects[i].Stop(); res.IsErr {
+			failures = append(failures, fmt.Sprintf("%s: %s", pm.Projects[i].Name, res.Message))
+		}
+	}
+	if len(failures) > 0 {
+		return network.NewResponse(true, "failed to stop projects: "+strings.Join(failures, "; "))
+	}
+	return network.NewResponse(false, "All projects stopped successfully")
 }
 
 func (pm *ProjectManager) getAvailablePort() int {
@@ -48,8 +96,25 @@ func (pm *ProjectManager) getAvailablePort() int {
 	return -1
 }
 
+func (pm *ProjectManager) GetAvailablePort() int {
+	mutex := pm.Files.Mutex("projects-manager").Lock()
+	defer mutex.Unlock()
+	return pm.getAvailablePort()
+}
+
+func (pm *ProjectManager) ReindexProject(UUID string) network.Response {
+	mutex := pm.Files.Mutex("projects-manager").Lock()
+	defer mutex.Unlock()
+	for i := range pm.Projects {
+		if pm.Projects[i].UUID == UUID {
+			return pm.Projects[i].Index()
+		}
+	}
+	return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+}
+
 func (pm *ProjectManager) CreateProject(name, path, model string, port int) network.Response {
-	mutex := pm.Files.Mutex("projects-manager")
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
 	if port == -1 {
@@ -99,7 +164,10 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int) netw
 }
 
 func (pm *ProjectManager) OnStatusChange(oldStatus mcpServer.StatusType, newStatus mcpServer.StatusType, UUID string) {
-	// TODO: Handle status changes for the project with the given UUID
+	if pm.StatusChanged != nil {
+		pm.StatusChanged(UUID, newStatus)
+		return
+	}
 	fmt.Println("Status change for project", UUID, ":", oldStatus, "->", newStatus)
 }
 
@@ -109,7 +177,7 @@ func requireType[T int | float64 | string | bool](val any) bool {
 }
 
 func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any) network.Response {
-	mutex := pm.Files.Mutex("projects-manager")
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
 	// get pointer to Project with UUID
@@ -180,6 +248,10 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 			return specifyUUID(res)
 		}
 		success = true
+	} else if requireType[bool](value) && attribute == "star" {
+		project.Star = value.(bool)
+		project.LastModified = Now()
+		success = true
 	}
 
 	if success == false {
@@ -193,7 +265,7 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 }
 
 func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
-	mutex := pm.Files.Mutex("projects-manager")
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
 	// get pointer to Project with UUID
@@ -228,4 +300,22 @@ func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
 	}
 
 	return network.NewResponse(false, fmt.Sprintf("Deleted project `%s` successfully", projectName))
+}
+
+func (pm *ProjectManager) StartProject(UUID string) network.Response {
+	for _, project := range pm.Projects {
+		if project.UUID == UUID {
+			return project.Start()
+		}
+	}
+	return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+}
+
+func (pm *ProjectManager) StopProject(UUID string) network.Response {
+	for _, project := range pm.Projects {
+		if project.UUID == UUID {
+			return project.Stop()
+		}
+	}
+	return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
 }

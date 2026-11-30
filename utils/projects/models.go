@@ -69,7 +69,7 @@ func (pm *ProjectManager) GetModels() []Model {
 }
 
 func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) network.Response {
-	mutex := pm.Files.Mutex("projects-manager")
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
 	modelIndex := -1
@@ -111,7 +111,7 @@ func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) n
 }
 
 func (pm *ProjectManager) DeleteModel(name string) network.Response {
-	mutex := pm.Files.Mutex("projects-manager")
+	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
 	modelIndex := -1

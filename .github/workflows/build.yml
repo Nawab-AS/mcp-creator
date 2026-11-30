@@ -39,23 +39,39 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      - name: Prepare Wails build directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/mcp-creator-build"
-          cp build/appicon.png "$RUNNER_TEMP/mcp-creator-build/appicon.png"
-          node -e 'const fs = require("fs"); const config = JSON.parse(fs.readFileSync("wails.json", "utf8")); config.projectdir = process.cwd(); config["build:dir"] = process.env.RUNNER_TEMP + "/mcp-creator-build"; fs.writeFileSync("wails.json", JSON.stringify(config, null, 2) + "\n");'
-
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build app bundle
-        run: wails3 build -platform darwin/${{ matrix.goarch }} -clean
+        run: wails3 task darwin:build ARCH=${{ matrix.goarch }} DEV=false
 
-      - name: Zip app bundle
+      - name: Package app bundle
         id: package
         run: |
-          cd "$RUNNER_TEMP/mcp-creator-build/bin"
-          APP_DIR=$(ls -d *.app)
+          APP_DIR="build/bin/mcp-creator.app"
+          rm -rf "$APP_DIR"
+          mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
+          cp build/bin/mcp-creator "$APP_DIR/Contents/MacOS/mcp-creator"
+          cp build/darwin/icons.icns "$APP_DIR/Contents/Resources/icons.icns"
+          cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>MCP Creator</string>
+            <key>CFBundleExecutable</key><string>mcp-creator</string>
+            <key>CFBundleIdentifier</key><string>com.nawab-as.mcp-creator</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleIconFile</key><string>icons.icns</string>
+            <key>CFBundleShortVersionString</key><string>1.0.0</string>
+            <key>CFBundleVersion</key><string>1.0.0</string>
+            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          cd build/bin
+          APP_DIR="mcp-creator.app"
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9] ]]; then VERSION="0.0.0-dev"; fi
           ARTIFACT="mcp-creator-${VERSION}-macos-${{ matrix.cpu_arch }}.zip"
@@ -65,7 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.name }}
-          path: ${{ runner.temp }}/mcp-creator-build/bin/${{ steps.package.outputs.name }}
+          path: build/bin/${{ steps.package.outputs.name }}
 
   build-windows:
     name: Build Windows (${{ matrix.goarch }})
@@ -103,24 +119,18 @@ jobs:
           if (-not (Test-Path build/windows/icon.ico)) {
             throw "build/windows/icon.ico is missing. Commit this file before creating the release tag."
           }
-          $buildDir = Join-Path $env:RUNNER_TEMP "mcp-creator-windows-build"
-          $windowsDir = Join-Path $buildDir "windows"
-          New-Item -ItemType Directory -Force -Path $windowsDir | Out-Null
-          Copy-Item build/appicon.png (Join-Path $buildDir "appicon.png")
-          Copy-Item build/windows/icon.ico (Join-Path $windowsDir "icon.ico")
-          node -e 'const fs = require("fs"); const config = JSON.parse(fs.readFileSync("wails.json", "utf8")); config.projectdir = process.cwd(); config["build:dir"] = process.env.RUNNER_TEMP + "/mcp-creator-windows-build"; fs.writeFileSync("wails.json", JSON.stringify(config, null, 2) + "\n");'
 
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build
-        run: wails3 build -platform windows/${{ matrix.goarch }} -clean
+        run: wails3 task windows:build ARCH=${{ matrix.goarch }} CGO_ENABLED=1 DEV=false
 
       - name: Zip binary
         id: package
         shell: pwsh
         run: |
-          $binDir = Join-Path $env:RUNNER_TEMP "mcp-creator-windows-build/bin"
+          $binDir = Join-Path $PWD "build/bin"
           $version = $env:GITHUB_REF_NAME -replace '^v', ''
           if ($version -notmatch '^[0-9]') { $version = '0.0.0-dev' }
           $artifact = "mcp-creator-$version-windows-x64.zip"
@@ -130,7 +140,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.name }}
-          path: ${{ runner.temp }}/mcp-creator-windows-build/bin/${{ steps.package.outputs.name }}
+          path: build/bin/${{ steps.package.outputs.name }}
 
   build-linux-amd64:
     name: Build Linux amd64
@@ -163,22 +173,15 @@ jobs:
           sudo dpkg -i /tmp/nfpm.deb
           nfpm --version
 
-      - name: Prepare Wails build directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/mcp-creator-linux-build"
-          cp build/appicon.png "$RUNNER_TEMP/mcp-creator-linux-build/appicon.png"
-          node -e 'const fs = require("fs"); const config = JSON.parse(fs.readFileSync("wails.json", "utf8")); config.projectdir = process.cwd(); config["build:dir"] = process.env.RUNNER_TEMP + "/mcp-creator-linux-build"; fs.writeFileSync("wails.json", JSON.stringify(config, null, 2) + "\n");'
-
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build Linux binary
-        run: wails3 build -platform linux/amd64 -clean
+        run: wails3 task linux:build ARCH=amd64 DEV=false
 
       - name: Package Linux binary
         run: |
           mkdir -p build/bin
-          cp "$RUNNER_TEMP/mcp-creator-linux-build/bin/mcp-creator" build/bin/mcp-creator
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9] ]]; then VERSION="0.0.0-dev"; fi
           GOARCH=amd64 VERSION="$VERSION" nfpm package --config build/linux/nfpm.yaml --packager deb --target build/bin/
@@ -221,22 +224,15 @@ jobs:
           sudo dpkg -i /tmp/nfpm.deb
           nfpm --version
 
-      - name: Prepare Wails build directory
-        run: |
-          mkdir -p "$RUNNER_TEMP/mcp-creator-linux-build"
-          cp build/appicon.png "$RUNNER_TEMP/mcp-creator-linux-build/appicon.png"
-          node -e 'const fs = require("fs"); const config = JSON.parse(fs.readFileSync("wails.json", "utf8")); config.projectdir = process.cwd(); config["build:dir"] = process.env.RUNNER_TEMP + "/mcp-creator-linux-build"; fs.writeFileSync("wails.json", JSON.stringify(config, null, 2) + "\n");'
-
       - name: Install Wails CLI
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
 
       - name: Build Linux binary
-        run: wails3 build -platform linux/arm64 -clean
+        run: wails3 task linux:build ARCH=arm64 DEV=false
 
       - name: Package Linux binary
         run: |
           mkdir -p build/bin
-          cp "$RUNNER_TEMP/mcp-creator-linux-build/bin/mcp-creator" build/bin/mcp-creator
           VERSION="${GITHUB_REF_NAME#v}"
           if [[ ! "$VERSION" =~ ^[0-9] ]]; then VERSION="0.0.0-dev"; fi
           GOARCH=arm64 VERSION="$VERSION" nfpm package --config build/linux/nfpm.yaml --packager deb --target build/bin/

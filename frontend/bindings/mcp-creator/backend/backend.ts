@@ -3,34 +3,81 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Create } from "@wailsio/runtime";
 
-/**
- * used from frontend (it doesn't have authority to set the clipboard directly)
- */
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as projects$0 from "../utils/projects/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 export function CopyToClipboard(text: string): $CancellablePromise<void> {
     return $Call.ByID(1242069767, text);
 }
 
-export function InitProjects(): $CancellablePromise<void> {
-    return $Call.ByID(3059103999);
+export function CreateProject(name: string, path: string, model: string, port: number): $CancellablePromise<$models.ActionResponse> {
+    return $Call.ByID(908255776, name, path, model, port).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function DeleteModel(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3386303453, name);
+}
+
+export function DeleteProject(UUID: string): $CancellablePromise<$models.ActionResponse> {
+    return $Call.ByID(2531330229, UUID).then(($result: any) => {
+        return $$createType0($result);
+    });
+}
+
+export function DownloadModel(name: string): $CancellablePromise<void> {
+    return $Call.ByID(2080191588, name);
+}
+
+export function GetAvailablePort(): $CancellablePromise<number> {
+    return $Call.ByID(3503862059);
+}
+
+export function GetModels(): $CancellablePromise<projects$0.Model[]> {
+    return $Call.ByID(2620760691).then(($result: any) => {
+        return $$createType2($result);
+    });
+}
+
+export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {
+    return $Call.ByID(220763407).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+export function ModifyProject(UUID: string, attribute: string, value: any): $CancellablePromise<$models.ActionResponse> {
+    return $Call.ByID(3788064578, UUID, attribute, value).then(($result: any) => {
+        return $$createType0($result);
+    });
 }
 
 export function OpenStorageDir(): $CancellablePromise<void> {
     return $Call.ByID(3965862539);
 }
 
-export function SelectDirDialog(title: string): $CancellablePromise<string> {
-    return $Call.ByID(3825479266, title);
+export function ReindexProject(UUID: string): $CancellablePromise<void> {
+    return $Call.ByID(436408551, UUID);
 }
 
-/**
- * used from ./mcp-server (it does not have access to the wails context)
- */
-export function ShowInfoDialog(message: string): $CancellablePromise<void> {
-    return $Call.ByID(391733398, message);
+export function SelectDirDialog(title: string): $CancellablePromise<string> {
+    return $Call.ByID(3825479266, title);
 }
 
 export function Uninstall(): $CancellablePromise<void> {
     return $Call.ByID(2716191631);
 }
+
+// Private type creation functions
+const $$createType0 = $models.ActionResponse.createFrom;
+const $$createType1 = projects$0.Model.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $models.ProjectSummary.createFrom;
+const $$createType4 = $Create.Array($$createType3);

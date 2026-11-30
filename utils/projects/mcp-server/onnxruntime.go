@@ -18,7 +18,7 @@ import (
 
 var Files *files.Files
 
-func OnnxStartup() error {
+func OnnxStartup(onProgressRaw func(string, string, float32)) error {
 	if ort.IsInitialized() {
 		return nil
 	}
@@ -37,7 +37,7 @@ func OnnxStartup() error {
 		return err
 	} else if !exists {
 		fmt.Println("onnxruntime binary does not exist, downloading...")
-		if err := downloadOnnxRuntime(onnxBinaryPath); err != nil {
+		if err := downloadOnnxRuntime(onnxBinaryPath, onProgressRaw); err != nil {
 			return err
 		}
 	}
@@ -46,6 +46,9 @@ func OnnxStartup() error {
 	ort.SetSharedLibraryPath(onnxBinaryPath)
 	if err := ort.InitializeEnvironment(); err != nil {
 		initErr := fmt.Errorf("error initializing the ONNX Runtime library: %w", err)
+		if onProgressRaw != nil {
+			onProgressRaw("error", "Could not initialize ONNX Runtime", 0)
+		}
 		fmt.Println(initErr)
 		return initErr
 	}
@@ -95,8 +98,13 @@ func getOnnxArchiveName() (string, error) {
 	}
 }
 
-func downloadOnnxRuntime(targetPath string) error { // TODO: fix emit events
-	//common.EmitEvent("started", "onnxruntime-download")
+func downloadOnnxRuntime(targetPath string, onProgressRaw func(string, string, float32)) error {
+	onProgress := func(event, note string, value float32) {
+		if onProgressRaw != nil {
+			onProgressRaw(event, note, value)
+		}
+	}
+	onProgress("started", "Preparing ONNX Runtime", 0)
 	onnxBinaryName, err := getOnnxBinaryName()
 	if err != nil {
 		return err
@@ -111,20 +119,22 @@ func downloadOnnxRuntime(targetPath string) error { // TODO: fix emit events
 	archivePath := targetPath + ".archive"
 	defer os.Remove(archivePath)
 
+	// 95% progress is downloading the file, 5% extracting the binary
 	err = Files.DownloadFile([][2]string{{downloadURL, archivePath}}, func(progress float32) {
-		//common.EmitEvent("progress", "onnxruntime-download", progress)
+		onProgress("progress", "Downloading ONNX Runtime", progress*0.95)
 	})
 
 	if err != nil {
-		//common.EmitEvent("error", "onnxruntime-download", "Network error")
+		onProgress("error", "Network error", float32(0))
 		return err
 	}
+	onProgress("progress", "Extracting ONNX Runtime", float32(95))
 	if err := extractRuntime(archivePath, targetPath, onnxBinaryName); err != nil {
-		//common.EmitEvent("error", "onnxruntime-download", "Invalid runtime archive")
+		onProgress("error", "Invalid runtime archive", float32(0))
 		return err
 	}
 
-	//common.EmitEvent("completed", "onnxruntime-download")
+	onProgress("completed", "ONNX Runtime downloaded successfully", float32(100))
 
 	return nil
 }

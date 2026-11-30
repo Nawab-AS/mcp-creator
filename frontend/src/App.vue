@@ -110,15 +110,14 @@ hr {
     display: flex;
     flex-direction: column;
     height: calc(100vh - 70px);
-    justify-content: space-between;
+    min-height: 0;
 }
 
 #menu {
     list-style: none;
-    max-height: min-content;
+    flex: 0 0 auto;
     padding: 0;
     margin: 0;
-    height: calc(100vh - 100px);
     gap: 10px;
 }
 

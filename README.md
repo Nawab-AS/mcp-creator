@@ -60,26 +60,60 @@ If you click the gear icon, you will reach the settings page. Currently it only 
   - Vite (Vue plugin. Frontend)
 
 
-## Dependencies
-If you want to develop the project on your local machine, you need:
-  - [Golang](https://go.dev/dl/) (For Wails)
-  - [Wails](https://wails.io/docs/gettingstarted/installation) (Backend)
-  - [Node.js](https://nodejs.org/en/download) (Frontend)
+## Development Dependencies
 
+To develop the project locally, install:
+
+- [Go](https://go.dev/dl/) 1.27 or newer
+- [Node.js](https://nodejs.org/en/download) 22 or newer
+- [Wails v3](https://wails.io/docs/gettingstarted/installation)
+
+Windows, macOS, and Linux are supported. Linux also requires the native GTK and WebKit development packages:
+
+```bash
+sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.0-dev libsqlite3-dev
+```
 
 ## Local Development
-1) clone the repo
+
+#### Clone the repo:
+
 ```bash
 git clone https://github.com/Nawab-AS/mcp-creator.git
-cd ./mcp-creator
+cd mcp-creator
 ```
 
-2) Run it
+#### Install the Wails CLI if you do not already have it:
+
 ```bash
-wails3 dev
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 ```
 
-Thats it! Amazing, am I right?
+#### Start the desktop app with hot reload:
+
+```bash
+wails3 dev -config ./build/config.yml -port 9245
+```
+
+The equivalent Taskfile command is:
+```bash
+wails3 task dev
+```
+
+#### To build or run the application for the current desktop platform:
+
+```bash
+wails3 task build
+wails3 task run
+```
+
+The build process installs frontend dependencies, regenerates Wails bindings, builds the Vue frontend, and compiles the Go desktop application. 
+
+#### For a frontend-only build:
+
+```bash
+npm --prefix frontend run build
+```
 
 
 

@@ -1,8 +1,9 @@
 <script lang="ts" setup>
 import { ref, onMounted, onUnmounted } from "vue";
-import { EventsOn, EventsEmit, EventsOff } from "../../wailsjs/runtime/runtime.js";
+import { Events } from "@wailsio/runtime";
 
 const showModal = ref(false);
+let unsubscribeSoftExit: (() => void) | undefined
 
 const handleSoftExit = () => {
     showModal.value = true;
@@ -10,7 +11,7 @@ const handleSoftExit = () => {
 
 const handleStopServers = () => {
     showModal.value = false;
-    EventsEmit("exit-ack");
+    void Events.Emit("exit-ack", null);
 };
 
 const handleCancel = () => {
@@ -18,11 +19,11 @@ const handleCancel = () => {
 };
 
 onMounted(() => {
-    EventsOn("Soft-exit", handleSoftExit);
+    unsubscribeSoftExit = Events.On("Soft-exit", handleSoftExit);
 });
 
 onUnmounted(() => {
-    EventsOff("Soft-exit");
+    unsubscribeSoftExit?.();
 });
 </script>
 

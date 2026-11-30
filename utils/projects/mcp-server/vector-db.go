@@ -218,16 +218,6 @@ func (vdb *vectorDB) DeleteDatabase() error {
 	return nil
 }
 
-// executeQuery with rollback
-func (vdb *vectorDB) beginTransaction() (*sql.Tx, error) {
-	tx, err := vdb.sqlite.Begin()
-	if err != nil {
-		return nil, fmt.Errorf("error starting transaction: %w", err)
-	}
-
-	return tx, nil
-}
-
 func (vdb *vectorDB) UpsertFile(data filesInput) error {
 	if vdb == nil || vdb.sqlite == nil {
 		return fmt.Errorf("vector database is closed")

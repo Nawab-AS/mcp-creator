@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { EventsOn } from "../../../wailsjs/runtime/runtime";
+import { Events } from "@wailsio/runtime";
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Sections from '../Selector.vue'
 
 // backend imports
-import { GetModels, DownloadModel, DeleteModel } from '../../../wailsjs/go/main/App'
-import type { backend } from '../../../wailsjs/go/models'
+import { DeleteModel, DownloadModel, GetModels } from '../../../bindings/mcp-creator/backend/backend'
+import type { Model } from '../../../bindings/mcp-creator/utils/projects/models'
 
 
 // fetch models list
-const models = ref<backend.Model[]>([])
+const models = ref<Model[]>([])
 const bufferedModels = ref(new Map<string, "Downloading" | "Deleting" | "Available" | "Installed">());
 const eventCleanups: Array<() => void> = []
 
@@ -18,15 +18,18 @@ onMounted(async () => {
     models.value = await GetModels()
 
     eventCleanups.push(
-        EventsOn("started", (operation: string, modelName: string) => {
+        Events.On("started", event => {
+            const [operation, modelName] = event.data as [string, string]
             if (operation === 'model-download') bufferedModels.value.set(modelName, 'Downloading')
             if (operation === 'model-delete') bufferedModels.value.set(modelName, 'Deleting')
         }),
-        EventsOn("completed", (operation: string, modelName: string) => {
+        Events.On("completed", event => {
+            const [operation, modelName] = event.data as [string, string]
             if (operation === 'model-download') bufferedModels.value.set(modelName, 'Installed')
             if (operation === 'model-delete') bufferedModels.value.set(modelName, 'Available')
         }),
-        EventsOn("error", (operation: string, modelName: string) => {
+        Events.On("error", event => {
+            const [operation, modelName] = event.data as [string, string, string]
             const model = models.value.find((item) => item.name === modelName)
             if (!model) return
             bufferedModels.value.set(modelName, model.installed ? 'Installed' : 'Available')
