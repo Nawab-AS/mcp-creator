@@ -1,0 +1,50 @@
+package projects
+
+import (
+	"mcp-creator/utils/files"
+	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"regexp"
+)
+
+// utils/projects/main.go - aggregator for all projects utils
+
+var projectNamePattern = regexp.MustCompile(`^[A-Za-z0-9 \._-]{5,128}$`)
+
+type Project struct {
+	// metadata
+	UUID         string               `json:"id"`
+	Name         string               `json:"name"`
+	Status       mcpServer.StatusType `json:"-"`
+	Star         bool                 `json:"star"`
+	LastModified int64                `json:"lastModified"`
+
+	// config
+	Path  string `json:"path"`
+	Model string `json:"model"`
+	Port  int    `json:"port"`
+
+	// runtime
+	OnStatusChange func(mcpServer.StatusType, mcpServer.StatusType) `json:"-"`
+	files          *files.Files                                     `json:"-"`
+	server         mcpServer.Server                                 `json:"-"`
+}
+
+type ProjectManager struct {
+	Projects []Project
+	models   []Model
+	Files    *files.Files
+}
+
+func CreateProjectManager(fileHelpers ...*files.Files) *ProjectManager {
+	fileRef := &files.Files{}
+	if len(fileHelpers) > 0 && fileHelpers[0] != nil {
+		fileRef = fileHelpers[0]
+	}
+	projectManager := &ProjectManager{
+		Projects: []Project{},
+		Files:    fileRef,
+		models:   DefaultModels,
+	}
+
+	return projectManager
+}

@@ -54,36 +54,6 @@ If you click the gear icon, you will reach the settings page. Currently it only 
 ![Creating-projects.png](./screenshots/Creating-projects.png)
 
 
-
-## The Journey
-After my initial inspiration, I knew that I had to create a desktop app.
-
-### One big decision
-The first and formost important decision when making a project is to **chose the right frameworks**.
-Either you do your research and find the ones with the best quality-to-effort ratio. OR... you do whats popular and then become a slave to what you chose.
-
-I did my research and for me, my options were:
-  - Electron (Way too much bloat)
-  - Tauri (very efficient but learning rust is too hard)
-  - NW.js (like tauri but with javascript. Although benchmarks show marginal difference from electron)
-
-For me, nither option was right. I didn't like any of them. I went days researching more and more frameworks
-but none met my criteria. But then, I found Wails. It was based exactly on what I was looking for. It was a nice vite (Vue for me) frontend with a `Golang` backend.
-
-While I never used Golang before it is apparently fast (almost) like C, but high-level (almost) like python.
-Additionally it's apparently one of the most simplest languages which made it very easy to learn.
-
-#### I think I made the right decision
-
-
-### One big problem
-The problem with making a cross-platform desktop app is cross-platform compatability. This was especially a problem with the `onnxruntime_go` package. This package required having stored an external file, a compiled platform-specific binary. I went down a huge rabbit hole about how I now have to bundle the binary with the app and then write to disk on runtime. it was a huge mess.
-
-Then I realized. Its an external file. I don't need to include it in the app. I could just download the file on runtime. I though this was it BUT NO. Apparently my computer (2015 Macbook) was too old and required an entire downgrade to the package that uses the file (hence the notice at the top).
-
-#### I'll fix it later
-
-
 ## Tech Stack
   - Wails (Backend)
   - Node.js (Frontend)
@@ -106,7 +76,7 @@ cd ./mcp-creator
 
 2) Run it
 ```bash
-wails dev
+wails3 dev
 ```
 
 Thats it! Amazing, am I right?

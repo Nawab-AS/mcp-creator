@@ -26,7 +26,7 @@ func (b *Backend) ServiceStartup(ctx context.Context, _ application.ServiceOptio
 
 	// Start onnxruntime
 	go func() {
-		if err := mcpserver.OnnxStartup(Utils); err != nil {
+		if err := mcpserver.OnnxStartup(); err != nil {
 			fmt.Printf("Error during ONNX Runtime startup: %v\n", err)
 			b.ShowInfoDialog(err.Error())
 			return

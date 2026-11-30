@@ -47,6 +47,10 @@ func (f *Files) GetFileStoragePath(path ...string) string {
 	return filepath.Join(parentDir, path[len(path)-1])
 }
 
+func (f *Files) Hash(input string) string {
+	return Hash(input)
+}
+
 func Hash(input string) string {
 	hash := sha256.Sum256([]byte(input))
 	return fmt.Sprintf("%x", hash[:8])

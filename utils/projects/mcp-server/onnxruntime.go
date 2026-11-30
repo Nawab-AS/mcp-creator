@@ -1,4 +1,4 @@
-package mcpserver
+package mcpServer
 
 import (
 	"archive/tar"
@@ -6,7 +6,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
-	"mcp-creator/utils"
+	"mcp-creator/utils/files"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,19 +16,23 @@ import (
 	ort "github.com/yalue/onnxruntime_go"
 )
 
-const onnxRuntimeVersion = "1.30.0"
+var Files *files.Files
 
-func OnnxStartup(utils *utils.Utils) error {
+func OnnxStartup() error {
+	if ort.IsInitialized() {
+		return nil
+	}
+
 	// load/save onnxruntime shared library
 	onnxBinaryName, err := getOnnxBinaryName()
 	if err != nil {
 		return err
 	}
 
-	Utils = utils
-	onnxBinaryPath := Utils.Files.GetFileStoragePath(onnxBinaryName)
+	Files = &files.Files{}
+	onnxBinaryPath := Files.GetFileStoragePath(onnxBinaryName)
 
-	if exists, err := Utils.Files.Exists(onnxBinaryPath); err != nil {
+	if exists, err := files.Exists(onnxBinaryPath); err != nil {
 		fmt.Println("Error checking if onnxruntime binary exists:", err)
 		return err
 	} else if !exists {
@@ -51,44 +55,43 @@ func OnnxStartup(utils *utils.Utils) error {
 }
 
 func getOnnxBinaryName() (string, error) {
-	return getOnnxBinaryNameForPlatform(runtime.GOOS, runtime.GOARCH)
-}
-
-func getOnnxBinaryNameForPlatform(goos string, goarch string) (string, error) {
+	OS := runtime.GOOS
+	ARCH := runtime.GOARCH
 	switch {
-	case goos == "windows" && goarch == "amd64":
+	case OS == "windows" && ARCH == "arm64":
+		fallthrough
+	case OS == "windows" && ARCH == "amd64":
 		return "onnxruntime-win-x64-" + onnxRuntimeVersion + ".dll", nil
-	case goos == "darwin" && goarch == "arm64":
+	case OS == "darwin" && ARCH == "arm64":
 		return "onnxruntime-osx-arm64-" + onnxRuntimeVersion + ".dylib", nil
-	case goos == "darwin" && goarch == "amd64":
+	case OS == "darwin" && ARCH == "amd64":
 		return "onnxruntime-osx-x86_64-" + onnxRuntimeVersion + ".dylib", nil
-	case goos == "linux" && goarch == "amd64":
+	case OS == "linux" && ARCH == "amd64":
 		return "onnxruntime-linux-x64-" + onnxRuntimeVersion + ".so", nil
-	case goos == "linux" && goarch == "arm64":
+	case OS == "linux" && ARCH == "arm64":
 		return "onnxruntime-linux-aarch64-" + onnxRuntimeVersion + ".so", nil
 	default:
-		return "", fmt.Errorf("unsupported platform %s/%s; supported platforms are windows/amd64, darwin/amd64, darwin/arm64, linux/amd64, and linux/arm64", goos, goarch)
+		return "", fmt.Errorf("unsupported platform %s/%s", OS, ARCH)
 	}
 }
 
 func getOnnxArchiveName() (string, error) {
-	return getOnnxArchiveNameForPlatform(runtime.GOOS, runtime.GOARCH)
-}
+	OS := runtime.GOOS
+	ARCH := runtime.GOARCH
 
-func getOnnxArchiveNameForPlatform(goos string, goarch string) (string, error) {
 	switch {
-	case goos == "windows" && goarch == "amd64":
+	case OS == "windows" && ARCH == "amd64":
 		return "onnxruntime-win-x64-" + onnxRuntimeVersion + ".zip", nil
-	case goos == "darwin" && goarch == "arm64":
+	case OS == "darwin" && ARCH == "arm64":
 		return "onnxruntime-osx-arm64-" + onnxRuntimeVersion + ".tgz", nil
-	case goos == "darwin" && goarch == "amd64":
+	case OS == "darwin" && ARCH == "amd64":
 		return "onnxruntime-osx-x86_64-" + onnxRuntimeVersion + ".tgz", nil
-	case goos == "linux" && goarch == "amd64":
+	case OS == "linux" && ARCH == "amd64":
 		return "onnxruntime-linux-x64-" + onnxRuntimeVersion + ".tgz", nil
-	case goos == "linux" && goarch == "arm64":
+	case OS == "linux" && ARCH == "arm64":
 		return "onnxruntime-linux-aarch64-" + onnxRuntimeVersion + ".tgz", nil
 	default:
-		return "", fmt.Errorf("unsupported platform %s/%s; supported platforms are windows/amd64, darwin/amd64, darwin/arm64, linux/amd64, and linux/arm64", goos, goarch)
+		return "", fmt.Errorf("unsupported platform %s/%s", OS, ARCH)
 	}
 }
 
@@ -108,7 +111,7 @@ func downloadOnnxRuntime(targetPath string) error { // TODO: fix emit events
 	archivePath := targetPath + ".archive"
 	defer os.Remove(archivePath)
 
-	err = Utils.Files.DownloadFile(downloadURL, archivePath, func(progress float32) {
+	err = Files.DownloadFile([][2]string{{downloadURL, archivePath}}, func(progress float32) {
 		//common.EmitEvent("progress", "onnxruntime-download", progress)
 	})
 

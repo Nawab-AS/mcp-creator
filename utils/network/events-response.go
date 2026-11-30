@@ -1,4 +1,4 @@
-package utils
+package network
 
 // events-response.go - simple wrapper to avoid JS Promise<Error>
 // Example usage:
@@ -10,9 +10,13 @@ type Response struct {
 	Message string
 }
 
-func (u *Utils) NewResponse(isErr bool, message string) Response {
+func NewResponse(isErr bool, message string) Response {
 	return Response{
 		IsErr:   isErr,
 		Message: message,
 	}
+}
+
+func (n *Network) NewResponse(isErr bool, message string) Response {
+	return NewResponse(isErr, message)
 }

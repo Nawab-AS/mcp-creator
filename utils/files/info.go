@@ -61,7 +61,7 @@ func (f *Files) IsFileWritable(targetPath string) bool {
 }
 
 // FileExists checks if the given path exists and is a file.
-func (f *Files) Exists(path string) (bool, error) {
+func Exists(path string) (bool, error) {
 	// check if path is a file
 	if _, err := os.Stat(path); err == nil {
 		return true, nil

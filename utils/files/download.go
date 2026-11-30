@@ -39,7 +39,7 @@ func (w *countingWriter) Write(data []byte) (int, error) {
 }
 
 // DownloadFile synchronously downloads a file from sourceURL to targetPath, reporting progress via onProgressRaw callback.
-func (f *Files) DownloadFile(sourceURL string, targetPath string, onProgressRaw func(percentage float32)) error {
+func (f *Files) downloadFileRaw(sourceURL string, targetPath string, onProgressRaw func(percentage float32)) error {
 	progressUpdate := func(percentage float32) {
 		if onProgressRaw != nil {
 			onProgressRaw(percentage)
@@ -134,13 +134,23 @@ func (f *Files) DownloadFile(sourceURL string, targetPath string, onProgressRaw 
 	return nil
 }
 
-func (f *Files) ParallelDownloadFiles(downloads []struct {
-	SourceURL  string
-	TargetPath string
-}, onProgressRaw func(percentage float32)) error {
+func (f *Files) DownloadFile(downloads [][2]string, onProgressRaw func(percentage float32)) error {
 	var numDownloads = len(downloads)
 	if len(downloads) == 0 {
 		return fmt.Errorf("no source URLs provided for download")
+	}
+
+	type download struct {
+		SourceURL  string
+		TargetPath string
+	}
+
+	var downloadsList []download
+	for _, d := range downloads {
+		downloadsList = append(downloadsList, download{
+			SourceURL:  d[0],
+			TargetPath: d[1],
+		})
 	}
 
 	onProgress := func(percentage float32) {
@@ -174,14 +184,14 @@ func (f *Files) ParallelDownloadFiles(downloads []struct {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			err := f.DownloadFile(downloads[i].SourceURL, downloads[i].TargetPath, func(percentage float32) {
+			err := f.downloadFileRaw(downloadsList[i].SourceURL, downloadsList[i].TargetPath, func(percentage float32) {
 				progressMu.Lock()
 				currentSubProgress[i] = percentage
 				progressMu.Unlock()
 			})
 
 			if err != nil {
-				fmt.Printf("Error downloading %s: %v\n", downloads[i].SourceURL, err)
+				fmt.Printf("Error downloading %s: %v\n", downloadsList[i].SourceURL, err)
 				failed.Store(true)
 			}
 		}(i)
@@ -200,7 +210,7 @@ func (f *Files) ParallelDownloadFiles(downloads []struct {
 			if failed.Load() { // if any download failed, remove all downloads (transactional)
 				for i := 0; i < numDownloads; i++ {
 					// Remove every target after all workers finish so no download can recreate it.
-					_ = os.Remove(downloads[i].TargetPath)
+					_ = os.Remove(downloadsList[i].TargetPath)
 				}
 				return fmt.Errorf("one or more downloads failed")
 			}
