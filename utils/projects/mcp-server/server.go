@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -319,56 +320,111 @@ func (s *Server) ProjectModified(path string) (bool, error) {
 	return modified, err
 }
 
-func (s *Server) IndexDirectory() error {
+func (s *Server) IndexDirectory(onProgressRaw func(string, string, float32)) (returnErr error) {
+	onProgress := func(status, message string, progress float32) {
+		if onProgressRaw != nil {
+			onProgressRaw(status, message, progress)
+		}
+	}
+	onProgress("start", "Scanning project files", 0)
+	defer func() {
+		if returnErr != nil {
+			onProgress("error", returnErr.Error(), 0)
+		}
+	}()
+
 	current, err := s.currentFiles()
 	if err != nil {
 		return err
 	}
-	return s.withResources(func(runner *modelRunner, database *vectorDB) error {
+	err = s.withResources(func(runner *modelRunner, database *vectorDB) error {
 		indexed, err := database.FileHashes()
 		if err != nil {
 			return err
 		}
 
+		type pendingFile struct {
+			path   string
+			file   indexedFile
+			chunks []DocumentChunk
+		}
+		changedPaths := make([]string, 0)
 		for path, file := range current {
-			if indexed[path] == file.hash {
-				continue
+			if indexed[path] != file.hash {
+				changedPaths = append(changedPaths, path)
 			}
+		}
+		sort.Strings(changedPaths)
+		pending := make([]pendingFile, 0, len(changedPaths))
+		workTotal := 0
+		for _, path := range changedPaths {
+			file := current[path]
 			encodedChunks, err := runner.tokenizer.EncodeDocument(string(file.content))
 			if err != nil {
 				return fmt.Errorf("tokenize %q: %w", path, err)
 			}
-			chunks := make([]chunkInput, 0, len(encodedChunks))
-			for _, encoded := range encodedChunks {
+			pending = append(pending, pendingFile{path: path, file: file, chunks: encodedChunks})
+			workTotal += len(encodedChunks) + 1
+		}
+
+		deletedPaths := make([]string, 0)
+		for path := range indexed {
+			if _, exists := current[path]; !exists {
+				deletedPaths = append(deletedPaths, path)
+			}
+		}
+		sort.Strings(deletedPaths)
+		workTotal += len(deletedPaths)
+		workDone := 0
+		updateProgress := func(message string) {
+			progress := float32(1)
+			if workTotal > 0 {
+				progress = float32(workDone) / float32(workTotal)
+			}
+			onProgress("progress", message, progress)
+		}
+
+		for _, item := range pending {
+			chunks := make([]chunkInput, 0, len(item.chunks))
+			for _, encoded := range item.chunks {
 				vector, err := runner.embedChunk(encoded)
 				if err != nil {
-					return fmt.Errorf("embed chunk from %q: %w", path, err)
+					return fmt.Errorf("embed chunk from %q: %w", item.path, err)
 				}
 				values := make([]float64, len(vector))
 				for index, value := range vector {
 					values[index] = float64(value)
 				}
 				chunks = append(chunks, chunkInput{Text: encoded.Text, Vector: values})
+				workDone++
+				updateProgress("Indexing " + filepath.Base(item.path))
 			}
 			if err := database.UpsertFile(filesInput{
-				Filepath:   path,
-				FileHash:   file.hash,
-				ModifiedAt: file.modifiedAt,
+				Filepath:   item.path,
+				FileHash:   item.file.hash,
+				ModifiedAt: item.file.modifiedAt,
 				Chunks:     chunks,
 			}); err != nil {
-				return fmt.Errorf("index %q: %w", path, err)
+				return fmt.Errorf("index %q: %w", item.path, err)
 			}
+			workDone++
+			updateProgress("Indexed " + filepath.Base(item.path))
 		}
 
-		for path := range indexed {
-			if _, exists := current[path]; !exists {
-				if err := database.DeleteFile(path); err != nil {
-					return fmt.Errorf("remove deleted file %q from index: %w", path, err)
-				}
+		for _, path := range deletedPaths {
+			if err := database.DeleteFile(path); err != nil {
+				return fmt.Errorf("remove deleted file %q from index: %w", path, err)
 			}
+			workDone++
+			updateProgress("Removing " + filepath.Base(path))
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	onProgress("complete", "Project indexing complete", 1)
+	return nil
 }
 
 func (s *Server) IsRunning() bool {

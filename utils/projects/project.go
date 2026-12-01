@@ -50,6 +50,7 @@ func (p *Project) hoistStatus(from, to mcpServer.StatusType) {
 
 func (p *Project) Start() network.Response {
 	if err := p.server.Start(); err != nil {
+		p.Status = Status.Error
 		return network.NewResponse(true, fmt.Sprintf("error starting server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project started successfully")
@@ -57,13 +58,15 @@ func (p *Project) Start() network.Response {
 
 func (p *Project) Stop() network.Response {
 	if err := p.server.Stop(); err != nil {
+		p.Status = Status.Error
 		return network.NewResponse(true, fmt.Sprintf("error stopping server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project stopped successfully")
 }
 
-func (p *Project) Index() network.Response {
-	if err := p.server.IndexDirectory(); err != nil {
+func (p *Project) Index(onProgress func(string, string, float32)) network.Response {
+	if err := p.server.IndexDirectory(onProgress); err != nil {
+		p.Status = Status.Error
 		return network.NewResponse(true, fmt.Sprintf("error indexing project: %v", err))
 	}
 	p.LastModified = Now()
@@ -72,6 +75,7 @@ func (p *Project) Index() network.Response {
 
 func (p *Project) Delete() network.Response {
 	if err := p.server.Delete(); err != nil {
+		p.Status = Status.Error
 		return network.NewResponse(true, fmt.Sprintf("error deleting project data: %v", err))
 	}
 	p.Status = Status.Offline
@@ -91,8 +95,7 @@ func (p *Project) FilesModified() network.Response {
 	modified, err := p.server.FilesModified()
 	if err != nil {
 		return network.NewResponse(true, fmt.Sprintf("error checking project files: %v", err))
-	}
-	if modified {
+	} else if modified {
 		return network.NewResponse(true, "project files have changed")
 	}
 	return network.NewResponse(false, "")
@@ -129,7 +132,7 @@ func (p *Project) ModifyModel(newModel string) network.Response {
 		if err := p.server.ResetModel(oldModel); err != nil {
 			return network.NewResponse(true, fmt.Sprintf("%v; failed to restore previous model: %v", cause, err))
 		}
-		if res := p.Index(); res.IsErr {
+		if res := p.Index(nil); res.IsErr {
 			return network.NewResponse(true, fmt.Sprintf("%v; previous model restored but reindexing failed: %s", cause, res.Message))
 		}
 		if wasRunning {
@@ -140,7 +143,7 @@ func (p *Project) ModifyModel(newModel string) network.Response {
 		return network.NewResponse(true, fmt.Sprintf("%v; previous model and index restored", cause))
 	}
 
-	if res := p.Index(); res.IsErr {
+	if res := p.Index(nil); res.IsErr {
 		return rollback(fmt.Errorf("reindex with new model: %s", res.Message))
 	}
 	if wasRunning {

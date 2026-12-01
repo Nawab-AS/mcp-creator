@@ -47,13 +47,14 @@ func (pm *ProjectManager) LoadFromDisk() error {
 	return nil
 }
 
-func (pm *ProjectManager) StartAllProjects() network.Response {
+func (pm *ProjectManager) StartAllProjects() []string {
+	failures := make([]string, 0)
 	for _, project := range pm.Projects {
 		if res := project.Start(); res.IsErr {
-			return network.NewResponse(true, fmt.Sprintf("error starting project %s: %s", project.UUID, res.Message))
+			failures = append(failures, fmt.Sprintf("error starting project %s: %s", project.UUID, res.Message))
 		}
 	}
-	return network.NewResponse(false, "All projects started successfully")
+	return failures
 }
 
 func (pm *ProjectManager) HasRunningProjects() bool {
@@ -102,12 +103,12 @@ func (pm *ProjectManager) GetAvailablePort() int {
 	return pm.getAvailablePort()
 }
 
-func (pm *ProjectManager) ReindexProject(UUID string) network.Response {
+func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(string, string, float32)) network.Response {
 	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 	for i := range pm.Projects {
 		if pm.Projects[i].UUID == UUID {
-			return pm.Projects[i].Index()
+			return pm.Projects[i].Index(onProgress)
 		}
 	}
 	return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
@@ -151,7 +152,7 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int) netw
 	pm.Files.WriteStructToFile(pm.Projects, "projects.json")
 
 	if res := newProject.FilesModified(); res.IsErr {
-		if res := newProject.Index(); res.IsErr {
+		if res := newProject.Index(nil); res.IsErr {
 			return network.NewResponse(true, fmt.Sprintf("error indexing project %s: %s", name, res.Message))
 		}
 	}
@@ -250,7 +251,6 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 		success = true
 	} else if requireType[bool](value) && attribute == "star" {
 		project.Star = value.(bool)
-		project.LastModified = Now()
 		success = true
 	}
 

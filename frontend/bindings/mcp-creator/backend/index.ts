@@ -8,5 +8,6 @@ export {
 
 export {
     ActionResponse,
+    ProgressStatusDetails,
     ProjectSummary
 } from "./models.js";

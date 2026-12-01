@@ -1,6 +1,9 @@
 package backend
 
-import projectUtils "mcp-creator/utils/projects"
+import (
+	"fmt"
+	projectUtils "mcp-creator/utils/projects"
+)
 
 func (b *Backend) GetModels() []projectUtils.Model {
 	if b.projectManager == nil {
@@ -10,27 +13,31 @@ func (b *Backend) GetModels() []projectUtils.Model {
 }
 
 func (b *Backend) DownloadModel(name string) {
-	b.emitProgressUpdate("model-download", name, progressStatus("model-download", "started"), 0, false, "")
+	modelUpdate := b.createProgressUpdate(fmt.Sprintf("%s", name), "Downloading...")
+	modelUpdate.update(ProgressStatus.Start, "Downloading...", 0)
 	go func() {
+		modelUpdate.update(ProgressStatus.Progress, "Downloading...", 0)
+
 		result := b.projectManager.DownloadModel(name, func(progress float32) {
-			b.emitProgressUpdate("model-download", name, progressStatus("model-download", "progress"), progress/100, false, "")
+			modelUpdate.update(ProgressStatus.Progress, "Downloading...", progress)
 		})
 		if result.IsErr {
-			b.emitProgressUpdate("model-download", name, "Failed", 0, false, result.Message)
+			modelUpdate.update(ProgressStatus.Error, result.Message, 0)
 			return
 		}
-		b.emitProgressUpdate("model-download", name, progressStatus("model-download", "complete"), 1, true, "")
+		modelUpdate.update(ProgressStatus.Complete, result.Message, 1)
 	}()
 }
 
 func (b *Backend) DeleteModel(name string) {
-	b.emitProgressUpdate("model-delete", name, progressStatus("model-delete", "started"), 0, false, "")
+	modelUpdate := b.createProgressUpdate(fmt.Sprintf("%s", name), "Deleting...")
+	modelUpdate.update(ProgressStatus.Start, "Deleting...", 0)
 	go func() {
 		result := b.projectManager.DeleteModel(name)
 		if result.IsErr {
-			b.emitProgressUpdate("model-delete", name, "Failed", 0, false, result.Message)
+			modelUpdate.update(ProgressStatus.Error, result.Message, 0)
 			return
 		}
-		b.emitProgressUpdate("model-delete", name, progressStatus("model-delete", "complete"), 1, true, "")
+		modelUpdate.update(ProgressStatus.Complete, result.Message, 1)
 	}()
 }

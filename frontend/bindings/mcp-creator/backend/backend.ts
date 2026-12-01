@@ -47,9 +47,15 @@ export function GetModels(): $CancellablePromise<projects$0.Model[]> {
     });
 }
 
+export function GetProgressStatusDetails(status: number): $CancellablePromise<$models.ProgressStatusDetails> {
+    return $Call.ByID(1824369638, status).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {
     return $Call.ByID(220763407).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -79,5 +85,6 @@ export function Uninstall(): $CancellablePromise<void> {
 const $$createType0 = $models.ActionResponse.createFrom;
 const $$createType1 = projects$0.Model.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.ProjectSummary.createFrom;
-const $$createType4 = $Create.Array($$createType3);
+const $$createType3 = $models.ProgressStatusDetails.createFrom;
+const $$createType4 = $models.ProjectSummary.createFrom;
+const $$createType5 = $Create.Array($$createType4);

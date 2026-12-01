@@ -3,7 +3,6 @@ package backend
 import (
 	"context"
 	"fmt"
-	"log"
 	"mcp-creator/utils/projects"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
 
@@ -25,6 +24,7 @@ func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions
 	b.projectManager = projects.CreateProjectManager()
 	b.projectManager.StatusChanged = func(UUID string, status mcpServer.StatusType) {
 		b.app.Event.Emit("project-status", UUID, frontendStatus(status))
+		fmt.Printf("Project %s status changed to %v\n", UUID, status)
 	}
 	if err := b.projectManager.LoadFromDisk(); err != nil {
 		return fmt.Errorf("initialize project manager: %w", err)
@@ -35,22 +35,33 @@ func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions
 }
 
 func (b *Backend) startRuntimeAndProjects() {
-	err := mcpServer.OnnxStartup(func(event, operation string, progress float32) {
-		if event == "error" {
-			b.emitProgressUpdate(operation, "ONNX Runtime", "Failed", 0, false, "ONNX Runtime setup failed")
-			return
-		}
+	onnxUpdate := b.createProgressUpdate("ONNX Runtime", "Starting...")
+	err := mcpServer.OnnxStartup(func(status, message string, progress float32) {
+		switch status { // ignore complete status
+		case "start":
+			onnxUpdate.update(ProgressStatus.Start, message, 0)
 
-		b.emitProgressUpdate(operation, "ONNX Runtime", progressStatus(operation, event), progress, event == "completed", "")
+		case "progress":
+			onnxUpdate.update(ProgressStatus.Progress, message, progress)
+
+		case "error":
+			onnxUpdate.update(ProgressStatus.Error, message, 0)
+		}
 	})
 	if err != nil {
 		b.showInfoDialog(err.Error())
 		return
 	}
 
-	if result := b.projectManager.StartAllProjects(); result.IsErr {
-		log.Printf("start saved projects: %s", result.Message)
-		b.showInfoDialog(result.Message)
+	onnxUpdate.update(ProgressStatus.Complete, "ONNX Runtime started", 1)
+
+	if failures := b.projectManager.StartAllProjects(); len(failures) > 0 {
+		errorText := "Error starting saved projects: \n"
+		for _, failure := range failures {
+			errorText += fmt.Sprintf("  %s\n", failure)
+		}
+		fmt.Print(errorText)
+		b.showInfoDialog(errorText)
 	}
 }
 
@@ -59,6 +70,6 @@ func (b *Backend) ServiceShutdown() {
 		return
 	}
 	if result := b.projectManager.StopAllProjects(); result.IsErr {
-		log.Printf("stop projects during shutdown: %s", result.Message)
+		fmt.Printf("Error stopping projects during shutdown: %s\n", result.Message)
 	}
 }

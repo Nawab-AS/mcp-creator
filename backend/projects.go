@@ -35,14 +35,25 @@ func (b *Backend) ReindexProject(UUID string) {
 			break
 		}
 	}
-	b.emitProgressUpdate("project-index", name, progressStatus("project-index", "started"), 0, false, "")
+	indexUpdate := b.createProgressUpdate(name, "Starting project indexing...")
 	go func() {
-		result := b.projectManager.ReindexProject(UUID)
-		if result.IsErr {
-			b.emitProgressUpdate("project-index", name, "Failed", 0, false, result.Message)
-			return
+		reportedError := false
+		result := b.projectManager.ReindexProject(UUID, func(status, message string, progress float32) {
+			switch status {
+			case "start":
+				indexUpdate.update(ProgressStatus.Start, message, 0)
+			case "progress":
+				indexUpdate.update(ProgressStatus.Progress, message, progress)
+			case "complete":
+				indexUpdate.update(ProgressStatus.Complete, message, 1)
+			case "error":
+				indexUpdate.update(ProgressStatus.Error, message, 0)
+				reportedError = true
+			}
+		})
+		if result.IsErr && !reportedError {
+			indexUpdate.update(ProgressStatus.Error, result.Message, 0)
 		}
-		b.emitProgressUpdate("project-index", name, progressStatus("project-index", "complete"), 1, true, "")
 	}()
 }
 

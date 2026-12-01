@@ -19,41 +19,52 @@ import (
 var Files *files.Files
 
 func OnnxStartup(onProgressRaw func(string, string, float32)) error {
+	onProgress := func(status, message string, progressPercent float32) {
+		if onProgressRaw != nil {
+			onProgressRaw(status, message, progressPercent)
+		}
+	}
 	if ort.IsInitialized() {
 		return nil
 	}
 
+	onProgress("start", "Initializing ONNX Runtime", 0)
+
 	// load/save onnxruntime shared library
 	onnxBinaryName, err := getOnnxBinaryName()
 	if err != nil {
-		return err
+		onProgress("error", "Error getting ONNX Runtime binary name", 0)
+		return fmt.Errorf("error getting ONNX Runtime binary name: %w", err)
 	}
 
 	Files = &files.Files{}
 	onnxBinaryPath := Files.GetFileStoragePath(onnxBinaryName)
 
 	if exists, err := files.Exists(onnxBinaryPath); err != nil {
-		fmt.Println("Error checking if onnxruntime binary exists:", err)
-		return err
-	} else if !exists {
-		fmt.Println("onnxruntime binary does not exist, downloading...")
-		if err := downloadOnnxRuntime(onnxBinaryPath, onProgressRaw); err != nil {
-			return err
+		onProgress("error", "Error checking ONNX Runtime", 0)
+		return fmt.Errorf("error checking is ONNX Runtime binary exists: %w", err)
+
+	} else if !exists { // onnxruntime binary does not exist
+		if err := downloadOnnxRuntime(onnxBinaryPath, func(status, message string, progressPercent float32) {
+			if status != "complete" {
+				onProgress(status, message, progressPercent)
+			}
+		}); err != nil {
+			onProgress("error", "Error downloading ONNX Runtime", 0)
+			return fmt.Errorf("error downloading ONNX Runtime: %w", err)
 		}
 	}
 
+	onProgress("progress", "Initializing ONNX Runtime", 0.95)
 	start := time.Now().UnixNano()
 	ort.SetSharedLibraryPath(onnxBinaryPath)
 	if err := ort.InitializeEnvironment(); err != nil {
-		initErr := fmt.Errorf("error initializing the ONNX Runtime library: %w", err)
-		if onProgressRaw != nil {
-			onProgressRaw("error", "Could not initialize ONNX Runtime", 0)
-		}
-		fmt.Println(initErr)
-		return initErr
+		onProgress("error", "Could not initialize ONNX Runtime", 0)
+		return fmt.Errorf("error initializing the ONNX Runtime library: %w", err)
 	}
 	end := time.Now().UnixNano()
 	fmt.Printf("Time taken to load environment: %d ms\n", (end-start)/1e6)
+	onProgress("complete", "ONNX Runtime started", 1)
 	return nil
 }
 
@@ -99,12 +110,12 @@ func getOnnxArchiveName() (string, error) {
 }
 
 func downloadOnnxRuntime(targetPath string, onProgressRaw func(string, string, float32)) error {
-	onProgress := func(event, note string, value float32) {
+	onProgress := func(status, message string, progressPercent float32) {
 		if onProgressRaw != nil {
-			onProgressRaw(event, note, value)
+			onProgressRaw(status, message, progressPercent)
 		}
 	}
-	onProgress("started", "Preparing ONNX Runtime", 0)
+	onProgress("start", "Downloading ONNX Runtime", 0)
 	onnxBinaryName, err := getOnnxBinaryName()
 	if err != nil {
 		return err
@@ -128,13 +139,13 @@ func downloadOnnxRuntime(targetPath string, onProgressRaw func(string, string, f
 		onProgress("error", "Network error", float32(0))
 		return err
 	}
-	onProgress("progress", "Extracting ONNX Runtime", float32(95))
+	onProgress("progress", "Extracting ONNX Runtime", float32(0.95))
 	if err := extractRuntime(archivePath, targetPath, onnxBinaryName); err != nil {
 		onProgress("error", "Invalid runtime archive", float32(0))
 		return err
 	}
 
-	onProgress("completed", "ONNX Runtime downloaded successfully", float32(100))
+	onProgress("complete", "ONNX Runtime downloaded and extracted", float32(1))
 
 	return nil
 }

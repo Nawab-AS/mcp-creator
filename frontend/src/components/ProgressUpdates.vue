@@ -1,54 +1,95 @@
 <script setup lang="ts">
 import { Events } from "@wailsio/runtime"
 import { onBeforeUnmount, ref } from "vue"
+import { GetProgressStatusDetails } from "../../bindings/mcp-creator/backend/backend"
+import type { ProgressStatusDetails } from "../../bindings/mcp-creator/backend/models"
 
 type Update = {
-    id: string
-    operation: string
+    uuid: string
     name: string
-    status: string
+    message: string
+    status: number
     progress: number
-    complete: boolean
-    error?: string
+    statusDetails?: ProgressStatusDetails
 }
 
 const updates = ref<Update[]>([])
+const removalTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const statusDetailsCache = new Map<number, Promise<ProgressStatusDetails>>()
+
+const getStatusDetails = (status: number) => {
+    let details = statusDetailsCache.get(status)
+    if (!details) {
+        details = GetProgressStatusDetails(status)
+        statusDetailsCache.set(status, details)
+    }
+    return details
+}
+
+const scheduleRemoval = (update: Update) => {
+    const existingTimer = removalTimers.get(update.uuid)
+    if (existingTimer) {
+        clearTimeout(existingTimer)
+        removalTimers.delete(update.uuid)
+    }
+    const details = update.statusDetails
+    if (!details?.isComplete && !details?.isError) return
+
+    const timer = setTimeout(() => {
+        updates.value = updates.value.filter(item => item.uuid !== update.uuid)
+        removalTimers.delete(update.uuid)
+    }, details.isComplete ? 2000 : 4000)
+    removalTimers.set(update.uuid, timer)
+}
+
+const resolveStatusDetails = (update: Update) => {
+    getStatusDetails(update.status).then(details => {
+        const index = updates.value.findIndex(item => item.uuid === update.uuid)
+        if (index === -1 || updates.value[index].status !== update.status) return
+        const resolvedUpdate = { ...updates.value[index], statusDetails: details }
+        updates.value[index] = resolvedUpdate
+        scheduleRemoval(resolvedUpdate)
+    })
+}
 
 const unsubscribe = Events.On("progress-update", event => {
     const payload = event.data as unknown
     const update = (Array.isArray(payload) ? payload[0] : payload) as Update
-    if (!update || typeof update.id !== "string") return
-    const index = updates.value.findIndex(item => item.id === update.id)
+    if (!update || typeof update.uuid !== "string" || typeof update.status !== "number") return
+    const index = updates.value.findIndex(item => item.uuid === update.uuid)
+    const previousUpdate = index === -1 ? undefined : updates.value[index]
+    const normalizedUpdate: Update = {
+        ...update,
+        progress: Number.isFinite(update.progress) ? Math.min(1, Math.max(0, update.progress)) : 0,
+        statusDetails: previousUpdate?.status === update.status ? previousUpdate.statusDetails : undefined,
+    }
 
     if (index === -1) {
-        updates.value.push(update)
+        updates.value.push(normalizedUpdate)
     } else {
-        updates.value[index] = update
+        updates.value[index] = normalizedUpdate
     }
 
-    if (update.complete) {
-        setTimeout(() => {
-            updates.value = updates.value.filter(item => item.id !== update.id)
-        }, 2000)
-    } else if (update.error) {
-        setTimeout(() => {
-            updates.value = updates.value.filter(item => item.id !== update.id)
-        }, 4000)
-    }
+    if (normalizedUpdate.statusDetails) scheduleRemoval(normalizedUpdate)
+    else resolveStatusDetails(normalizedUpdate)
 })
 
-onBeforeUnmount(unsubscribe)
+onBeforeUnmount(() => {
+    unsubscribe()
+    removalTimers.forEach(timer => clearTimeout(timer))
+    removalTimers.clear()
+})
 </script>
 
 <template>
     <section id="progress-updates" aria-live="polite" aria-label="Model activity">
         <TransitionGroup name="progress-update" tag="div" class="updates-list">
-            <article v-for="update in updates" :key="update.id" class="progress-update" :class="{ complete: update.complete, error: update.error }">
+            <article v-for="update in updates" :key="update.uuid" class="progress-update" :class="{ complete: update.statusDetails?.isComplete, error: update.statusDetails?.isError }">
                 <div class="update-header">
                     <p>
-                        <span class="update-status">{{ update.status }}</span>
+                        <span class="update-status">{{ update.statusDetails?.label ?? "Working" }}</span>
                         <span class="model-name">{{ update.name }}</span>
-                        <span v-if="update.error" class="error-message" :title="update.error">{{ update.error }}</span>
+                        <span v-if="update.message" class="update-message" :class="{ 'error-message': update.statusDetails?.isError }" :title="update.message">{{ update.message }}</span>
                     </p>
                     <span class="progress-value">{{ Math.round(update.progress * 100) }}%</span>
                 </div>
@@ -171,9 +212,10 @@ onBeforeUnmount(unsubscribe)
     background-color: #d65555;
 }
 
-.error-message {
+.update-message {
     display: block;
     overflow: hidden;
+    color: var(--text-secondary);
     font-size: 0.7rem;
     text-overflow: ellipsis;
     white-space: nowrap;

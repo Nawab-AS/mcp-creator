@@ -102,10 +102,10 @@ func (f *Files) downloadFileRaw(sourceURL string, targetPath string, onProgressR
 		for {
 			select {
 			case <-ticker.C:
-				progress := float32(writer.written.Load()) / float32(response.ContentLength) * 100
+				progress := float32(writer.written.Load()) / float32(response.ContentLength)
 
 				// only report progress if we know the total size, but not 100% (finalizing temp file)
-				if response.ContentLength > 0 && progress <= 99 {
+				if response.ContentLength > 0 && progress <= 0.99 {
 					progressUpdate(progress)
 				}
 			case <-stopProgressReport:
@@ -130,7 +130,7 @@ func (f *Files) downloadFileRaw(sourceURL string, targetPath string, onProgressR
 	}
 
 	// final progress update to 100%
-	progressUpdate(100)
+	progressUpdate(1)
 	return nil
 }
 
@@ -180,7 +180,7 @@ func (f *Files) DownloadFile(downloads [][2]string, onProgressRaw func(percentag
 	}()
 
 	var failed atomic.Bool
-	for i := 0; i < numDownloads; i++ {
+	for i := range numDownloads {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
@@ -208,13 +208,13 @@ func (f *Files) DownloadFile(downloads [][2]string, onProgressRaw func(percentag
 
 		case <-downloadsFinished:
 			if failed.Load() { // if any download failed, remove all downloads (transactional)
-				for i := 0; i < numDownloads; i++ {
+				for i := range numDownloads {
 					// Remove every target after all workers finish so no download can recreate it.
 					_ = os.Remove(downloadsList[i].TargetPath)
 				}
 				return fmt.Errorf("one or more downloads failed")
 			}
-			onProgress(100)
+			onProgress(1)
 			return nil
 		}
 	}

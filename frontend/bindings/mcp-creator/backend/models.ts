@@ -30,6 +30,35 @@ export class ActionResponse {
     }
 }
 
+export class ProgressStatusDetails {
+    "label": string;
+    "isComplete": boolean;
+    "isError": boolean;
+
+    /** Creates a new ProgressStatusDetails instance. */
+    constructor($$source: Partial<ProgressStatusDetails> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("isComplete" in $$source)) {
+            this["isComplete"] = false;
+        }
+        if (!("isError" in $$source)) {
+            this["isError"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProgressStatusDetails instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProgressStatusDetails {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ProgressStatusDetails($$parsedSource as Partial<ProgressStatusDetails>);
+    }
+}
+
 export class ProjectSummary {
     "id": string;
     "name": string;
