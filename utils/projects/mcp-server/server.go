@@ -235,6 +235,41 @@ func (s *Server) withResources(operation func(*modelRunner, *vectorDB) error) er
 	return operation(runner, database)
 }
 
+func (s *Server) HybridSearch(query string, topK int) ([]searchResult, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, fmt.Errorf("query must not be empty")
+	}
+	if len(query) > maxSearchQueryBytes {
+		return nil, fmt.Errorf("query must not exceed %d bytes", maxSearchQueryBytes)
+	}
+	if topK < 1 || topK > 100 {
+		return nil, fmt.Errorf("top K must be between 1 and 100")
+	}
+
+	runtime, unlock, err := s.lockRuntime()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	embedding, err := runtime.runner.EmbedSingle(query)
+	if err != nil {
+		return nil, fmt.Errorf("embed search query: %w", err)
+	}
+	candidateLimit := hybridCandidateLimit(topK)
+	semantic, err := runtime.vectorDB.SemanticSearch(embedding, candidateLimit)
+	if err != nil {
+		return nil, fmt.Errorf("semantic search: %w", err)
+	}
+	lexical, err := runtime.vectorDB.LexicalSearch(query, candidateLimit)
+	if err != nil {
+		return nil, fmt.Errorf("lexical search: %w", err)
+	}
+
+	return reciprocalRankFusion(semantic, lexical, topK), nil
+}
+
 func (s *Server) currentFiles() (map[string]indexedFile, error) {
 	if s.Path == "" {
 		return nil, fmt.Errorf("project path is empty")

@@ -8,7 +8,10 @@ import (
 	"mcp-creator/utils/files"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
+	"unicode"
 
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	_ "github.com/mattn/go-sqlite3"
@@ -41,6 +44,8 @@ type searchResult struct {
 	FileChunkIndex int64
 	Text           string
 	Distance       float64
+	HasDistance    bool
+	Score          float64
 }
 
 func NewVectorDB(dbPath string, vectorDimensions int) (*vectorDB, error) {
@@ -98,21 +103,33 @@ func (vdb *vectorDB) openVectorDB(dbPath string, vectorDimensions int) error {
 		filepath TEXT NOT NULL UNIQUE,
 		file_hash TEXT NOT NULL,
 		modified_at INTEGER
-		);
-		
-		-- keeps track ordered chunks text
-		CREATE TABLE IF NOT EXISTS chunks (
-			id INTEGER PRIMARY KEY AUTOINCREMENT, -- connects to vectors.id
-			file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
-			file_chunk_index INTEGER NOT NULL, -- ordered list of chunks within a file
-			text TEXT NOT NULL,
-		UNIQUE(file_id, file_chunk_index)
+	);
+
+	-- keeps track ordered chunk metadata
+	CREATE TABLE IF NOT EXISTS chunks (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, -- connects to vectors.id
+		file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+		file_chunk_index INTEGER NOT NULL, -- ordered list of chunks within a file
+	UNIQUE(file_id, file_chunk_index)
 	);
 
 	CREATE VIRTUAL TABLE IF NOT EXISTS vectors USING vec0(
 		id INTEGER PRIMARY KEY, -- connects to chunks.id
 		embedding float[%d]
-		);
+	);
+
+	CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+		text,
+		chunk_id UNINDEXED
+	);
+
+	CREATE TRIGGER IF NOT EXISTS delete_file_chunks
+	BEFORE DELETE ON files
+	BEGIN
+		DELETE FROM vectors WHERE id IN (SELECT id FROM chunks WHERE file_id = OLD.id);
+		DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE file_id = OLD.id);
+		DELETE FROM chunks WHERE file_id = OLD.id;
+	END;
 	`, vectorDimensions)
 
 	if _, err := tx.Exec(createTableSQL); err != nil {
@@ -187,12 +204,6 @@ func (vdb *vectorDB) DeleteFile(filepath string) error {
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(`DELETE FROM vectors WHERE id IN (SELECT c.id FROM chunks c JOIN files f ON f.id = c.file_id WHERE f.filepath = ?)`, filepath); err != nil {
-		return fmt.Errorf("delete file vectors: %w", err)
-	}
-	if _, err := tx.Exec(`DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE filepath = ?)`, filepath); err != nil {
-		return fmt.Errorf("delete file chunks: %w", err)
-	}
 	if _, err := tx.Exec(`DELETE FROM files WHERE filepath = ?`, filepath); err != nil {
 		return fmt.Errorf("delete file metadata: %w", err)
 	}
@@ -244,33 +255,26 @@ func (vdb *vectorDB) UpsertFile(data filesInput) error {
 	}
 	defer tx.Rollback()
 
+	// Delete first so the trigger invalidates old chunk IDs and the replacement gets a new file ID.
+	if _, err := tx.Exec(`DELETE FROM files WHERE filepath = ?`, data.Filepath); err != nil {
+		return fmt.Errorf("delete previous file metadata: %w", err)
+	}
+
 	// write files metadata
 	var fileID int64
 	err = tx.QueryRow(`
 		INSERT INTO files (filepath, file_hash, modified_at)
 		VALUES (?1, ?2, ?3)
-		ON CONFLICT(filepath) DO UPDATE SET
-			file_hash   = excluded.file_hash,
-			modified_at = excluded.modified_at
-		RETURNING files.id;
+		RETURNING id;
 	`, data.Filepath, data.FileHash, int64(data.ModifiedAt)).Scan(&fileID)
 	if err != nil {
 		return fmt.Errorf("error upserting file: %w", err)
 	}
 
-	// delete previous chunks and vectors
-	_, err = tx.Exec(`
-		DELETE FROM vectors WHERE id IN (SELECT id FROM chunks WHERE file_id = ?1);
-		DELETE FROM chunks WHERE file_id = ?1;
-	`, fileID)
-	if err != nil {
-		return fmt.Errorf("error deleting previous chunks and vectors: %w", err)
-	}
-
 	// write new chunks and vectors
 	insertChunk, err := tx.Prepare(`
-		INSERT INTO chunks (file_id, file_chunk_index, text)
-		VALUES (?1, ?2, ?3)
+		INSERT INTO chunks (file_id, file_chunk_index)
+		VALUES (?1, ?2)
 		RETURNING id;
 	`)
 	if err != nil {
@@ -286,14 +290,25 @@ func (vdb *vectorDB) UpsertFile(data filesInput) error {
 		return fmt.Errorf("error preparing vector insert statement: %w", err)
 	}
 	defer insertVector.Close()
+	insertFTS, err := tx.Prepare(`
+		INSERT INTO chunks_fts (rowid, text, chunk_id)
+		VALUES (?1, ?2, ?1)
+	`)
+	if err != nil {
+		return fmt.Errorf("error preparing chunk text insert statement: %w", err)
+	}
+	defer insertFTS.Close()
 
 	var chunkID int64
 	for i, chunk := range data.Chunks {
-		if err := insertChunk.QueryRow(fileID, i, chunk.Text).Scan(&chunkID); err != nil {
+		if err := insertChunk.QueryRow(fileID, i).Scan(&chunkID); err != nil {
 			return fmt.Errorf("error inserting chunk %d: %w", i, err)
 		}
 		if _, err := insertVector.Exec(chunkID, preparedVectors[i]); err != nil {
 			return fmt.Errorf("error inserting vector %d: %w", i, err)
+		}
+		if _, err := insertFTS.Exec(chunkID, chunk.Text); err != nil {
+			return fmt.Errorf("error inserting chunk text %d: %w", i, err)
 		}
 	}
 
@@ -303,8 +318,10 @@ func (vdb *vectorDB) UpsertFile(data filesInput) error {
 	return nil
 }
 
-func (vdb *vectorDB) HybridSearch(queryVector []float32, topK int) ([]searchResult, error) {
-	// TODO: make into hybrid search
+func (vdb *vectorDB) SemanticSearch(queryVector []float32, topK int) ([]searchResult, error) {
+	if vdb == nil || vdb.sqlite == nil {
+		return nil, fmt.Errorf("vector database is closed")
+	}
 	if topK <= 0 {
 		return nil, fmt.Errorf("top K must be positive")
 	}
@@ -320,12 +337,13 @@ func (vdb *vectorDB) HybridSearch(queryVector []float32, topK int) ([]searchResu
 
 	rows, err := vdb.sqlite.Query(`
 		SELECT
-			c.id, f.id, f.filepath, c.file_chunk_index, c.text, v.distance
+			c.id, f.id, f.filepath, c.file_chunk_index, ft.text, v.distance
 		FROM vectors v
 		JOIN chunks c ON v.id = c.id
 		JOIN files f ON c.file_id = f.id
+		JOIN chunks_fts ft ON ft.rowid = c.id
 		WHERE v.embedding MATCH ? AND k = ?
-		ORDER BY v.distance ASC;
+		ORDER BY v.distance ASC, c.id ASC;
 	`, preparedQueryVector, topK)
 	if err != nil {
 		return nil, fmt.Errorf("error executing vector search: %w", err)
@@ -339,6 +357,7 @@ func (vdb *vectorDB) HybridSearch(queryVector []float32, topK int) ([]searchResu
 		if err := rows.Scan(&result.ChunkID, &result.FileID, &result.Filepath, &result.FileChunkIndex, &result.Text, &result.Distance); err != nil {
 			return nil, fmt.Errorf("scan vector search result: %w", err)
 		}
+		result.HasDistance = true
 		results = append(results, result)
 	}
 	if err := rows.Err(); err != nil {
@@ -348,12 +367,103 @@ func (vdb *vectorDB) HybridSearch(queryVector []float32, topK int) ([]searchResu
 	return results, nil
 }
 
+func (vdb *vectorDB) LexicalSearch(query string, topK int) ([]searchResult, error) {
+	if vdb == nil || vdb.sqlite == nil {
+		return nil, fmt.Errorf("vector database is closed")
+	}
+	if topK <= 0 {
+		return nil, fmt.Errorf("top K must be positive")
+	}
+	matchQuery := makeFTSQuery(query)
+	if matchQuery == "" {
+		return []searchResult{}, nil
+	}
+
+	rows, err := vdb.sqlite.Query(`
+		SELECT c.id, f.id, f.filepath, c.file_chunk_index, ft.text
+		FROM chunks_fts ft
+		JOIN chunks c ON c.id = ft.chunk_id
+		JOIN files f ON f.id = c.file_id
+		WHERE chunks_fts MATCH ?
+		ORDER BY bm25(chunks_fts) ASC, c.id ASC
+		LIMIT ?;
+	`, matchQuery, topK)
+	if err != nil {
+		return nil, fmt.Errorf("error executing lexical search: %w", err)
+	}
+	defer rows.Close()
+
+	results := make([]searchResult, 0, topK)
+	for rows.Next() {
+		var result searchResult
+		if err := rows.Scan(&result.ChunkID, &result.FileID, &result.Filepath, &result.FileChunkIndex, &result.Text); err != nil {
+			return nil, fmt.Errorf("scan lexical search result: %w", err)
+		}
+		results = append(results, result)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate lexical search results: %w", err)
+	}
+	return results, nil
+}
+
+func makeFTSQuery(query string) string {
+	terms := strings.FieldsFunc(query, func(character rune) bool {
+		return !unicode.IsLetter(character) && !unicode.IsNumber(character)
+	})
+	for index, term := range terms {
+		terms[index] = `"` + strings.ReplaceAll(term, `"`, `""`) + `"`
+	}
+	return strings.Join(terms, " OR ")
+}
+
+func hybridCandidateLimit(topK int) int {
+	return topK * 4
+}
+
+func reciprocalRankFusion(semantic, lexical []searchResult, topK int) []searchResult {
+	byChunkID := make(map[int64]searchResult, len(semantic)+len(lexical))
+	addRankedResults := func(results []searchResult) {
+		for index, result := range results {
+			merged, exists := byChunkID[result.ChunkID]
+			if !exists {
+				merged = result
+				merged.Score = 0
+			}
+			merged.Score += 1 / float64(reciprocalRankConstant+index+1)
+			if result.HasDistance {
+				merged.Distance = result.Distance
+				merged.HasDistance = true
+			}
+			byChunkID[result.ChunkID] = merged
+		}
+	}
+	addRankedResults(semantic)
+	addRankedResults(lexical)
+
+	results := make([]searchResult, 0, len(byChunkID))
+	for _, result := range byChunkID {
+		results = append(results, result)
+	}
+	sort.Slice(results, func(left, right int) bool {
+		if results[left].Score != results[right].Score {
+			return results[left].Score > results[right].Score
+		}
+		return results[left].ChunkID < results[right].ChunkID
+	})
+	if topK >= 0 && len(results) > topK {
+		results = results[:topK]
+	}
+	return results
+}
+
 func (vdb *vectorDB) GetAdjacentChunk(filepath string, chunkID int64, shift int32) (*searchResult, error) {
 	row := vdb.sqlite.QueryRow(`
 		SELECT
-			c.id, c.file_id, f.filepath, c.file_chunk_index, c.text
+			c.id, c.file_id, f.filepath, c.file_chunk_index, ft.text
 		FROM chunks c
 		JOIN files f ON f.id = c.file_id
+		JOIN chunks_fts ft ON ft.rowid = c.id
 		WHERE f.filepath = ?1
 			AND c.file_chunk_index = (
 				SELECT source.file_chunk_index + ?2

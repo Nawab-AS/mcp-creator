@@ -93,11 +93,6 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
 #### Start the desktop app with hot reload:
 
 ```bash
-wails3 dev -config ./build/config.yml -port 9245
-```
-
-The equivalent Taskfile command is:
-```bash
 wails3 task dev
 ```
 

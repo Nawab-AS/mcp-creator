@@ -7,6 +7,9 @@ vars:
   VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   GOOS: '{{.GOOS | default OS}}'
 
+env:
+  CGO_CPPFLAGS: "-DSQLITE_ENABLE_FTS5"
+
 includes:
   common: ./build/Taskfile.yml
   windows: ./build/windows/Taskfile.yml

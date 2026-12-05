@@ -65,14 +65,39 @@ func LoadTokenizer(tokenizer_path string, maxSequenceLength int) (*Tokenizer, er
 }
 
 func (t *Tokenizer) EncodeSingle(text string) (DocumentChunk, error) {
-	chunks, err := t.EncodeDocument(text)
+	if strings.TrimSpace(text) == "" {
+		return DocumentChunk{}, fmt.Errorf("no chunks generated")
+	}
+	encoding, err := t.Tokenizer.EncodeSingle(text, true)
 	if err != nil {
 		return DocumentChunk{}, err
 	}
-	if len(chunks) == 0 {
-		return DocumentChunk{}, fmt.Errorf("no chunks generated")
+	if len(encoding.Ids) < num_special_tokens {
+		return DocumentChunk{}, fmt.Errorf("tokenizer returned fewer than two special tokens")
 	}
-	return chunks[0], nil
+	inputIDs := singleSequenceIDs(encoding.Ids, int(t.MaxSequenceLength), t.sepID)
+	attentionMask := make([]int32, len(inputIDs))
+	for index := range attentionMask {
+		attentionMask[index] = 1
+	}
+	return DocumentChunk{
+		Text:          text,
+		InputIDs:      inputIDs,
+		AttentionMask: attentionMask,
+		TokenTypeIDs:  make([]int32, len(inputIDs)),
+	}, nil
+}
+
+func singleSequenceIDs(ids []int, maxLength int, sepID int32) []int32 {
+	length := min(len(ids), maxLength)
+	sequence := make([]int32, length)
+	for index := range sequence {
+		sequence[index] = int32(ids[index])
+	}
+	if len(ids) > maxLength && length > 0 {
+		sequence[length-1] = sepID
+	}
+	return sequence
 }
 
 func (t *Tokenizer) EncodeDocument(document string) ([]DocumentChunk, error) {

@@ -113,28 +113,24 @@ func (s *Server) searchTool(ctx context.Context, _ *mcp.CallToolRequest, input s
 		return searchOutput{}, err
 	}
 
-	runtime, unlock, err := s.lockRuntime()
-	if err != nil {
-		return searchOutput{}, err
-	}
-	defer unlock()
-
-	embedding, err := runtime.runner.EmbedSingle(query)
-	if err != nil {
-		return searchOutput{}, fmt.Errorf("embed search query: %w", err)
-	}
-	rows, err := runtime.vectorDB.HybridSearch(embedding, input.TopK)
+	rows, err := s.HybridSearch(query, input.TopK)
 	if err != nil {
 		return searchOutput{}, fmt.Errorf("search indexed chunks: %w", err)
 	}
 
 	results := make([]searchItem, len(rows))
 	for index, row := range rows {
+		var distance *float64
+		if row.HasDistance {
+			value := row.Distance
+			distance = &value
+		}
 		results[index] = searchItem{
 			ChunkID:  row.ChunkID,
 			Filepath: row.Filepath,
 			Text:     row.Text,
-			Distance: row.Distance,
+			Score:    row.Score,
+			Distance: distance,
 		}
 	}
 	return searchOutput{Results: results}, nil

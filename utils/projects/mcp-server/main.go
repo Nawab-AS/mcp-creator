@@ -13,6 +13,8 @@ import (
 const onnxRuntimeVersion = "1.30.0" // must be compatible with the onnxruntime dependency version
 const chunk_overlap = 5
 const num_special_tokens = 2
+const reciprocalRankConstant = 60
+const maxSearchQueryBytes = 4096
 
 func Now() int64 {
 	return time.Now().UnixNano()
@@ -61,10 +63,11 @@ type searchOutput struct { // output (ordered list of results)
 }
 
 type searchItem struct {
-	ChunkID  int64   `json:"chunk_id"`
-	Filepath string  `json:"filepath"`
-	Text     string  `json:"text"`
-	Distance float64 `json:"distance"`
+	ChunkID  int64    `json:"chunk_id"`
+	Filepath string   `json:"filepath"`
+	Text     string   `json:"text"`
+	Score    float64  `json:"score"`
+	Distance *float64 `json:"distance,omitempty"`
 }
 
 // mcp server tool: get chunk
