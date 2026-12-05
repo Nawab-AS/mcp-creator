@@ -22,12 +22,9 @@ jobs:
           - goarch: arm64
             runner: macos-15
             cpu_arch: arm64
-          - goarch: amd64
-            runner: macos-15-intel
-            cpu_arch: x64
     runs-on: ${{ matrix.runner }}
     env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +62,7 @@ jobs:
             <key>CFBundleIconFile</key><string>icons.icns</string>
             <key>CFBundleShortVersionString</key><string>1.0.0</string>
             <key>CFBundleVersion</key><string>1.0.0</string>
-            <key>LSMinimumSystemVersion</key><string>13.0</string>
+            <key>LSMinimumSystemVersion</key><string>14.0</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict>
           </plist>

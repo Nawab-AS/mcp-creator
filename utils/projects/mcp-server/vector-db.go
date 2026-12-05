@@ -113,7 +113,7 @@ func (vdb *vectorDB) openVectorDB(dbPath string, vectorDimensions int) error {
 		id INTEGER PRIMARY KEY, -- connects to chunks.id
 		embedding float[%d]
 		);
-		`, vectorDimensions)
+	`, vectorDimensions)
 
 	if _, err := tx.Exec(createTableSQL); err != nil {
 		db.Close()
@@ -311,7 +311,7 @@ func (vdb *vectorDB) HybridSearch(queryVector []float32, topK int) ([]searchResu
 
 	normalizedQuery, err := normalizeVector(queryVector)
 	if err != nil {
-		return nil, fmt.Errorf("normalize query vector: %w", err)
+		return nil, fmt.Errorf("error normalizing query vector: %w", err)
 	}
 	preparedQueryVector, err := sqlite_vec.SerializeFloat32(normalizedQuery)
 	if err != nil {

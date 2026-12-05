@@ -1,18 +1,15 @@
 # MCP Creator
-![GitHub Releases Downloads Baadge](https://img.shields.io/github/downloads/Nawab-AS/mcp-creator/total?label=Total%20Downloads)
-
-
-A simple app to create and host custom semantic search MCP servers.
+![GitHub Releases Downloads Badge](https://img.shields.io/github/downloads/Nawab-AS/mcp-creator/total?label=Total%20Downloads)
+A simple app to create and host custom hybrid search MCP servers.
 
 ## Intro
-One of the main limitations with AI is its limited context window. While this is solved by **agentic RAG**, this is a problem to the average (non-technical) user.
+One of the main limitations with AI is its limited context window. While this is solved by **agentic RAG**, this is hard to implement for the average (non-technical) user.
 
 > **Agentic RAG** is basically a way to search in a given knowledgebase via an MCP server (hence the name)
 >
-> The Algorithm user for this **semantic search** which means searching by meaning.
-> Basically, searching for 'atom splitting' will be the same results as 'nuclear fussion'. While this may
+> The main Algorithm for this is **hybrid search** which means searching by meaning.
+> Basically, searching for 'atom splitting' will be the same results as 'nuclear fusion'. While this may
 > seem insignificant, it cuts token usage by a huge margin.
-> Currently, mcp-creator can only index text and markdown files
 
 Now that you know, it now seems obvious that it is extremely useful when searching large knowledgebases such
 as internal wikis, class notes (my inspiration), obsidian vaults, etc. However, to create these servers requires a significant amount of technical knowledge and energy.
@@ -68,10 +65,14 @@ To develop the project locally, install:
 - [Node.js](https://nodejs.org/en/download) 22 or newer
 - [Wails v3](https://wails.io/docs/gettingstarted/installation)
 
-Windows, macOS, and Linux are supported. Linux also requires the native GTK and WebKit development packages:
+Windows x64, macOS Apple Silicon (macOS 14+), and Linux x86_64/ARM64 are supported. Linux ONNX Runtime wheels require glibc 2.28 or newer. Linux development builds also require the native GTK and WebKit development packages:
 
 ```bash
+# debian
 sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.0-dev libsqlite3-dev
+
+# fedora
+sudo dnf install gcc gtk3-devel webkit2gtk4.1-devel sqlite-devel
 ```
 
 ## Local Development
