@@ -1,12 +1,11 @@
 <!-- /components/Selector.vue -->
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed } from 'vue'
 
 
 // consts (TODO: move to props)
 const leftIndent = 20;
 const barWidth = 100;
-const speed = 5;
 const colors = {
   bar: {
     selected: '#2185ff',
@@ -32,43 +31,13 @@ const emit = defineEmits<{
 
 
 
-// onclick animation
-const bar = ref({
-  left: leftIndent,
-  current_left: 0,
-})
+const indicatorStyle = computed(() => ({
+  transform: `translateX(${Math.max(0, props.options.indexOf(props.modelValue)) * barWidth}px)`,
+}))
 
-
-function onClick(option: string, now: boolean = false) {
-  // do other stuff...
+function onClick(option: string) {
   emit('update:modelValue', option)
-  const index = props.options.indexOf(option)
-  bar.value.left = leftIndent + index * (barWidth + 32) + 1
-  if (now) {
-    bar.value.current_left = bar.value.left
-  }
 }
-
-
-let animationTimer: number | undefined
-
-onMounted(() => {
-  onClick(props.options[0], true)
-
-  animationTimer = window.setInterval(() => {
-    if (Math.abs(bar.value.current_left - bar.value.left) <= speed) {
-      bar.value.current_left = bar.value.left
-    } else if (bar.value.current_left < bar.value.left) {
-      bar.value.current_left += speed
-    } else if (bar.value.current_left > bar.value.left) {
-      bar.value.current_left -= speed
-    }
-  }, 10)
-})
-
-onUnmounted(() => {
-  if (animationTimer !== undefined) window.clearInterval(animationTimer)
-})
 
 </script>
 
@@ -82,24 +51,31 @@ onUnmounted(() => {
     >
       {{ option }}
   </p>
+    <div class="selector-indicator" :style="indicatorStyle" aria-hidden="true"></div>
   </div>
 </template>
 
 <style scoped>
 
 .selector-buttons {
+  position: relative;
   background-color: v-bind('colors.bar.unselected');
   width: 100%;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0px;
-  padding: 0px;
   padding-left: v-bind('leftIndent + "px"');
-
-  border-bottom: 2px solid transparent; 
-  border-image: v-bind('`linear-gradient(to right, ${colors.bar.selected} ${bar.current_left}px, ${colors.bar.unselected} ${bar.current_left}px, ${colors.bar.unselected} ${bar.current_left + barWidth + 32}px, ${colors.bar.selected} ${bar.current_left + barWidth + 32}px)`') 1;
+  border-bottom: 2px solid v-bind('colors.bar.unselected');
 }
 
+.selector-indicator {
+  position: absolute;
+  left: v-bind('leftIndent + "px"');
+  bottom: -2px;
+  width: v-bind('barWidth + "px"');
+  height: 2px;
+  background-color: v-bind('colors.bar.selected');
+  transition: transform 0.18s ease;
+  pointer-events: none;
+}
 
 .active {
   color: v-bind('colors.text.selected');
@@ -107,6 +83,7 @@ onUnmounted(() => {
 }
 
 p {
+  flex: 0 0 v-bind('barWidth + "px"');
   padding: 8px 16px;
   margin: 0px;
   cursor: pointer;
