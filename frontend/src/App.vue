@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { ref } from "vue";
+import { System } from "@wailsio/runtime";
 // import Initials from "./components/Initials.vue";
 import Home from "./components/pseudo-pages/Home.vue";
 import Settings from "./components/pseudo-pages/Settings.vue";
@@ -18,10 +19,11 @@ const pages = {
 
 // const name = ref("Hi S") // Initials: HS
 const page = ref("home")
+const isLinux = System.IsLinux()
 </script>
 
 <template>
-    <div id="app">
+    <div id="app" :class="{ 'linux-layout': isLinux }">
         <div id="sidebar">
             <div id="greeting">
                 <!-- <Initials :Initials="name.split(' ').map(s => s[0]).join('')" /> -->
@@ -59,11 +61,18 @@ const page = ref("home")
     color: #eee;
 }
 
+#app.linux-layout {
+    width: 880px;
+    height: 495px;
+    place-self: center;
+    transform: scale(var(--app-zoom, 1));
+}
+
 #sidebar {
     box-sizing: border-box;
     position: relative;
     z-index: 1;
-    height: 100vh;
+    height: 100%;
     width: 200px;
     min-width: 200px;
     flex: 0 0 200px;
@@ -109,7 +118,7 @@ hr {
 #data {
     display: flex;
     flex-direction: column;
-    height: calc(100vh - 70px);
+    height: calc(100% - 70px);
     min-height: 0;
 }
 
