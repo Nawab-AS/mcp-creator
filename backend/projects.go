@@ -12,8 +12,8 @@ type ActionResponse struct {
 	Message    string `json:"message"`
 }
 
-func (b *Backend) CreateProject(name, path, model string, port int) ActionResponse {
-	return responseFrom(b.projectManager.CreateProject(name, path, model, port), 201)
+func (b *Backend) CreateProject(name, path, model string, port int, LANPassword string) ActionResponse {
+	return responseFrom(b.projectManager.CreateProject(name, path, model, port, LANPassword), 201)
 }
 
 func (b *Backend) ModifyProject(UUID, attribute string, value any) ActionResponse {
@@ -21,6 +21,13 @@ func (b *Backend) ModifyProject(UUID, attribute string, value any) ActionRespons
 		attribute = "model"
 	}
 	return responseFrom(b.projectManager.ModifyProject(UUID, attribute, value), 200)
+}
+
+func (b *Backend) GetProjectLANPassword(UUID string) string {
+	if b.projectManager == nil {
+		return ""
+	}
+	return b.projectManager.GetProjectLANPassword(UUID)
 }
 
 func (b *Backend) DeleteProject(UUID string) ActionResponse {

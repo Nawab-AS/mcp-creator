@@ -22,12 +22,13 @@ func Now() int64 {
 
 type Server struct {
 	// config
-	Status StatusType
-	Path   string
-	Model  string
-	Port   int
-	dbPath string
-	tools  []Tool
+	Status      StatusType
+	Path        string
+	Model       string
+	Port        int
+	LANPassword string
+	dbPath      string
+	tools       []Tool
 
 	// runtime
 	OnStatusChange func(StatusType, StatusType)

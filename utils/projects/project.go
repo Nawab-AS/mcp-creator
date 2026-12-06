@@ -13,7 +13,7 @@ var Status = mcpServer.Status
 var Now = mcpServer.Now
 var InitOnnxRuntime = mcpServer.OnnxStartup
 
-func CreateProject(UUID, name, path, model string, port int, onStatusChange func(mcpServer.StatusType, mcpServer.StatusType), files *files.Files) (*Project, error) {
+func CreateProject(UUID, name, path, model string, port int, onStatusChange func(mcpServer.StatusType, mcpServer.StatusType), files *files.Files, encryptedLANPassword, LANPassword string) (*Project, error) {
 	p := Project{
 		// metadata
 		UUID:         UUID,
@@ -23,9 +23,14 @@ func CreateProject(UUID, name, path, model string, port int, onStatusChange func
 		LastModified: Now(),
 
 		// config
-		Path:  path,
-		Model: model,
-		Port:  port,
+		Path:         path,
+		Model:        model,
+		Port:         port,
+		LAN_password: encryptedLANPassword,
+		LANPassword:  LANPassword,
+		runtimeStatus: &projectRuntimeStatus{
+			status: Status.Offline,
+		},
 
 		// runtime
 		OnStatusChange: onStatusChange,
@@ -33,7 +38,7 @@ func CreateProject(UUID, name, path, model string, port int, onStatusChange func
 		// server:         mcpServer,
 	}
 
-	server, err := mcpServer.CreateServer(name, path, p.Model, p.Port, p.files, p.hoistStatus)
+	server, err := mcpServer.CreateServer(name, path, p.Model, p.Port, p.LANPassword, p.files, p.hoistStatus)
 	if err != nil {
 		return nil, fmt.Errorf("error creating MCP server: %w", err)
 	}
@@ -43,14 +48,74 @@ func CreateProject(UUID, name, path, model string, port int, onStatusChange func
 }
 
 func (p *Project) hoistStatus(from, to mcpServer.StatusType) {
+	p.setStatus(to)
 	if p.OnStatusChange != nil {
 		p.OnStatusChange(from, to)
 	}
 }
 
+func (p *Project) CurrentStatus() mcpServer.StatusType {
+	if p.runtimeStatus != nil {
+		return p.runtimeStatus.get()
+	}
+	return p.Status
+}
+
+func (p *Project) setStatus(status mcpServer.StatusType) {
+	p.Status = status
+	if p.runtimeStatus != nil {
+		p.runtimeStatus.set(status)
+	}
+}
+
+func (p *Project) LANExposureStatus() string {
+	if p.LAN_password == "" {
+		return ""
+	}
+	switch p.LANIssue {
+	case "master-key-unavailable":
+		return "Master key unavailable"
+	case "could-not-decrypt":
+		return "Could not decrypt"
+	}
+	if p.LANPassword != "" && p.server.IsRunning() {
+		return "Exposed to LAN"
+	}
+	return "LAN offline"
+}
+
+func (p *Project) ModifyLANPassword(encrypted, password string) network.Response {
+	wasRunning := p.server.IsRunning()
+	oldEncrypted, oldPassword := p.LAN_password, p.LANPassword
+	oldIssue := p.LANIssue
+	if wasRunning {
+		if err := p.server.Stop(); err != nil {
+			return network.NewResponse(true, fmt.Sprintf("error stopping server before LAN settings change: %v", err))
+		}
+	}
+	p.LAN_password = encrypted
+	p.LANPassword = password
+	p.LANIssue = ""
+	p.server.LANPassword = password
+	if wasRunning {
+		if err := p.server.Start(); err != nil {
+			p.LAN_password = oldEncrypted
+			p.LANPassword = oldPassword
+			p.LANIssue = oldIssue
+			p.server.LANPassword = oldPassword
+			if rollbackErr := p.server.Start(); rollbackErr != nil {
+				return network.NewResponse(true, fmt.Sprintf("LAN settings change failed: %v; rollback failed: %v", err, rollbackErr))
+			}
+			return network.NewResponse(true, fmt.Sprintf("error restarting server with LAN settings: %v", err))
+		}
+	}
+	p.LastModified = Now()
+	return network.NewResponse(false, "LAN settings updated successfully")
+}
+
 func (p *Project) Start() network.Response {
 	if err := p.server.Start(); err != nil {
-		p.Status = Status.Error
+		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error starting server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project started successfully")
@@ -58,7 +123,7 @@ func (p *Project) Start() network.Response {
 
 func (p *Project) Stop() network.Response {
 	if err := p.server.Stop(); err != nil {
-		p.Status = Status.Error
+		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error stopping server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project stopped successfully")
@@ -66,7 +131,7 @@ func (p *Project) Stop() network.Response {
 
 func (p *Project) Index(onProgress func(string, string, float32)) network.Response {
 	if err := p.server.IndexDirectory(onProgress); err != nil {
-		p.Status = Status.Error
+		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error indexing project: %v", err))
 	}
 	p.LastModified = Now()
@@ -75,10 +140,10 @@ func (p *Project) Index(onProgress func(string, string, float32)) network.Respon
 
 func (p *Project) Delete() network.Response {
 	if err := p.server.Delete(); err != nil {
-		p.Status = Status.Error
+		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error deleting project data: %v", err))
 	}
-	p.Status = Status.Offline
+	p.setStatus(Status.Offline)
 	p.LastModified = Now()
 	return network.NewResponse(false, "Project deleted successfully")
 }

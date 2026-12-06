@@ -65,7 +65,12 @@ func (pm *ProjectManager) isModelAvailable(name string) bool {
 }
 
 func (pm *ProjectManager) GetModels() []Model {
-	return pm.models
+	mutex := pm.Files.Mutex("projects-manager").Lock()
+	defer mutex.Unlock()
+
+	models := make([]Model, len(pm.models))
+	copy(models, pm.models)
+	return models
 }
 
 func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) network.Response {

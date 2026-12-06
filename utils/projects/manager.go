@@ -3,6 +3,7 @@ package projects
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"mcp-creator/utils/network"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
@@ -33,15 +34,28 @@ func (pm *ProjectManager) LoadFromDisk() error {
 	for index := range pm.Projects {
 		saved := pm.Projects[index]
 		UUID := saved.UUID
+		LANPassword := ""
+		LANIssue := ""
+		if saved.LAN_password != "" {
+			if pm.LANCredentials == nil || !pm.LANCredentials.available() {
+				LANIssue = "master-key-unavailable"
+			} else if decrypted, err := pm.LANCredentials.decrypt(UUID, saved.LAN_password); err != nil || decrypted == "" {
+				LANIssue = "could-not-decrypt"
+				log.Printf("project %s LAN password could not be decrypted; binding to loopback: %v", UUID, err)
+			} else {
+				LANPassword = decrypted
+			}
+		}
 		onStatusChange := func(oldStatus, newStatus mcpServer.StatusType) {
 			pm.OnStatusChange(oldStatus, newStatus, UUID)
 		}
-		project, err := CreateProject(UUID, saved.Name, saved.Path, saved.Model, saved.Port, onStatusChange, pm.Files)
+		project, err := CreateProject(UUID, saved.Name, saved.Path, saved.Model, saved.Port, onStatusChange, pm.Files, saved.LAN_password, LANPassword)
 		if err != nil {
 			return fmt.Errorf("restore project %q: %w", saved.Name, err)
 		}
 		project.Star = saved.Star
 		project.LastModified = saved.LastModified
+		project.LANIssue = LANIssue
 		pm.Projects[index] = *project
 	}
 	return nil
@@ -59,7 +73,7 @@ func (pm *ProjectManager) StartAllProjects() []string {
 
 func (pm *ProjectManager) HasRunningProjects() bool {
 	for i := range pm.Projects {
-		status := pm.Projects[i].Status
+		status := pm.Projects[i].CurrentStatus()
 		if status == mcpServer.Status.Online || status == mcpServer.Status.Starting {
 			return true
 		}
@@ -114,7 +128,7 @@ func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(string, st
 	return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
 }
 
-func (pm *ProjectManager) CreateProject(name, path, model string, port int) network.Response {
+func (pm *ProjectManager) CreateProject(name, path, model string, port int, LANPassword string) network.Response {
 	mutex := pm.Files.Mutex("projects-manager").Lock()
 	defer mutex.Unlock()
 
@@ -137,19 +151,38 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int) netw
 	} else if res := pm.isPortAvailable(port); res.IsErr {
 		return res
 	}
+	encryptedLANPassword := ""
+	if LANPassword != "" {
+		if err := validateLANPassword(LANPassword); err != nil {
+			return network.NewResponse(true, "LAN password: "+err.Error())
+		}
+		if pm.LANCredentials == nil || !pm.LANCredentials.available() {
+			return network.NewResponse(true, "LAN password: master key unavailable")
+		}
+	}
 
 	// finally create the project
 	UUID := uuid.NewV4().String()
+	if LANPassword != "" {
+		var err error
+		encryptedLANPassword, err = pm.LANCredentials.encrypt(UUID, LANPassword)
+		if err != nil {
+			return network.NewResponse(true, "LAN password: master key unavailable")
+		}
+	}
 	onStatusChange := func(oldStatus mcpServer.StatusType, newStatus mcpServer.StatusType) {
 		pm.OnStatusChange(oldStatus, newStatus, UUID)
 	}
-	newProject, err := CreateProject(UUID, name, path, model, port, onStatusChange, pm.Files)
+	newProject, err := CreateProject(UUID, name, path, model, port, onStatusChange, pm.Files, encryptedLANPassword, LANPassword)
 	if err != nil {
 		return network.NewResponse(true, fmt.Sprintf("error creating project %s: %s", name, err.Error()))
 	}
 
 	pm.Projects = append(pm.Projects, *newProject)
-	pm.Files.WriteStructToFile(pm.Projects, "projects.json")
+	if err := pm.Files.WriteStructToFile(pm.Projects, "projects.json"); err != nil {
+		pm.Projects = pm.Projects[:len(pm.Projects)-1]
+		return network.NewResponse(true, fmt.Sprintf("error saving project %s: %v", name, err))
+	}
 
 	if res := newProject.FilesModified(); res.IsErr {
 		if res := newProject.Index(nil); res.IsErr {
@@ -197,6 +230,9 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 
 	specifyUUID := func(res network.Response) network.Response {
 		return network.NewResponse(res.IsErr, fmt.Sprintf("Project with UUID `%s`: %s", project.UUID, res.Message))
+	}
+	if attribute == "LANPassword" && requireType[string](value) {
+		return pm.modifyProjectLANPassword(project, value.(string), specifyUUID)
 	}
 
 	success := false
@@ -262,6 +298,48 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 		return specifyUUID(network.NewResponse(true, fmt.Sprintf("error saving projects: %v", err)))
 	}
 	return specifyUUID(network.NewResponse(false, "modified successfully"))
+}
+
+func (pm *ProjectManager) modifyProjectLANPassword(project *Project, password string, specifyUUID func(network.Response) network.Response) network.Response {
+	encrypted := ""
+	if password != "" {
+		if err := validateLANPassword(password); err != nil {
+			return specifyUUID(network.NewResponse(true, "LAN password: "+err.Error()))
+		}
+		if pm.LANCredentials == nil || !pm.LANCredentials.available() {
+			return specifyUUID(network.NewResponse(true, "LAN password: master key unavailable"))
+		}
+		var err error
+		encrypted, err = pm.LANCredentials.encrypt(project.UUID, password)
+		if err != nil {
+			return specifyUUID(network.NewResponse(true, "LAN password: master key unavailable"))
+		}
+	}
+
+	oldEncrypted, oldPassword := project.LAN_password, project.LANPassword
+	if res := project.ModifyLANPassword(encrypted, password); res.IsErr {
+		return specifyUUID(res)
+	}
+	if err := pm.Files.WriteStructToFile(pm.Projects, "projects.json"); err != nil {
+		rollback := project.ModifyLANPassword(oldEncrypted, oldPassword)
+		message := fmt.Sprintf("error saving LAN settings: %v", err)
+		if rollback.IsErr {
+			message += "; " + rollback.Message
+		}
+		return specifyUUID(network.NewResponse(true, message))
+	}
+	return specifyUUID(network.NewResponse(false, "LAN settings updated successfully"))
+}
+
+func (pm *ProjectManager) GetProjectLANPassword(UUID string) string {
+	mutex := pm.Files.Mutex("projects-manager").Lock()
+	defer mutex.Unlock()
+	for i := range pm.Projects {
+		if pm.Projects[i].UUID == UUID {
+			return pm.Projects[i].LANPassword
+		}
+	}
+	return ""
 }
 
 func (pm *ProjectManager) DeleteProject(UUID string) network.Response {

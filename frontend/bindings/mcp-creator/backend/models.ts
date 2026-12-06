@@ -68,6 +68,7 @@ export class ProjectSummary {
     "status": number;
     "modelUsed": string;
     "port": number;
+    "lanStatus": string;
 
     /** Creates a new ProjectSummary instance. */
     constructor($$source: Partial<ProjectSummary> = {}) {
@@ -94,6 +95,9 @@ export class ProjectSummary {
         }
         if (!("port" in $$source)) {
             this["port"] = 0;
+        }
+        if (!("lanStatus" in $$source)) {
+            this["lanStatus"] = "";
         }
 
         Object.assign(this, $$source);

@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 
 const props = defineProps<{
   open: boolean,
+  busy?: boolean,
   close: (bool?: boolean) => boolean | void | Promise<boolean | void>,
   // close(<cancelled>) --> should close?
 }>()
@@ -13,6 +14,7 @@ const forcedOpen = ref(false)
 let flashTimeout: ReturnType<typeof setTimeout> | undefined
 
 async function close(cancelled?: boolean) {
+  if (props.busy) return
   const keepOpen = await props.close?.(cancelled) || false
   if (!keepOpen) return
 
@@ -38,8 +40,8 @@ async function close(cancelled?: boolean) {
                 <slot>No slot content</slot>
               </div>
               <span id="modal-actions">
-                <button @click.stop="close()" class="save">Save</button>
-                <button @click.stop="close(true)" class="cancel">Cancel</button>
+                <button @click.stop="close()" class="save" :disabled="props.busy">{{ props.busy ? 'Saving…' : 'Save' }}</button>
+                <button @click.stop="close(true)" class="cancel" :disabled="props.busy">Cancel</button>
               </span>
             </div>
         </Transition>
@@ -114,6 +116,11 @@ async function close(cancelled?: boolean) {
   border-radius: var(--radius-control);
 	cursor: pointer;
   transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#modal-actions button:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 #side-modal button.save {

@@ -26,6 +26,7 @@ const unsubscribeStatus = Events.On('project-status', event => {
     const project = projects.value.find(item => item.id === projectID)
     if (project) {
         project.status = status
+        void refreshProjects()
     } else {
         refreshProjects()
     }
@@ -73,6 +74,7 @@ function statusLabel(status?: number) {
                             <span class="status-dot"></span>{{ statusLabel(project.status) }}
                         </span>
                         <code @click="CopyToClipboard(`http://localhost:${project.port}/mcp`)">Streamable HTTP: http://localhost:{{ project.port }}/mcp</code>
+                        <span v-if="project.lanStatus" class="lan-badge" :class="{ exposed: project.lanStatus === 'Exposed to LAN' }">{{ project.lanStatus }}</span>
                     </div>
                 </article>
             </template>
@@ -202,12 +204,30 @@ h2 {
 
 .server-details {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
     margin-top: 26px;
     padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.lan-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 8px;
+    border: 1px solid #735b28;
+    border-radius: 4px;
+    background: #332b1c;
+    color: #f0c66c;
+    font-size: 0.75rem;
+}
+
+.lan-badge.exposed {
+    border-color: #315f38;
+    background: #1f3222;
+    color: #c9ebce;
 }
 
 .server-details code {

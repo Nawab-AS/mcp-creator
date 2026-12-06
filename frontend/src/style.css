@@ -56,4 +56,5 @@ body {
 body > #app {
     display: grid;
     place-items: center;
+    background-color: #000;
 }

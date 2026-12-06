@@ -17,8 +17,8 @@ export function CopyToClipboard(text: string): $CancellablePromise<void> {
     return $Call.ByID(1242069767, text);
 }
 
-export function CreateProject(name: string, path: string, model: string, port: number): $CancellablePromise<$models.ActionResponse> {
-    return $Call.ByID(908255776, name, path, model, port).then(($result: any) => {
+export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<$models.ActionResponse> {
+    return $Call.ByID(908255776, name, path, model, port, LANPassword).then(($result: any) => {
         return $$createType0($result);
     });
 }
@@ -51,6 +51,10 @@ export function GetProgressStatusDetails(status: number): $CancellablePromise<$m
     return $Call.ByID(1824369638, status).then(($result: any) => {
         return $$createType3($result);
     });
+}
+
+export function GetProjectLANPassword(UUID: string): $CancellablePromise<string> {
+    return $Call.ByID(4198676036, UUID);
 }
 
 export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {

@@ -3,6 +3,7 @@ package mcpServer
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -19,17 +20,18 @@ import (
 	"time"
 )
 
-func CreateServer(name, path, model string, port int, files *files.Files, onStatusChange func(StatusType, StatusType)) (*Server, error) {
+func CreateServer(name, path, model string, port int, LANPassword string, files *files.Files, onStatusChange func(StatusType, StatusType)) (*Server, error) {
 	if files == nil {
 		return nil, fmt.Errorf("file manager is not initialized")
 	}
 	server := &Server{
 		// config
-		Status: Status.Offline,
-		Path:   path,
-		Model:  model,
-		Port:   port,
-		dbPath: files.ProjectDBPath(path),
+		Status:      Status.Offline,
+		Path:        path,
+		Model:       model,
+		Port:        port,
+		LANPassword: LANPassword,
+		dbPath:      files.ProjectDBPath(path),
 
 		// runtime
 		OnStatusChange: onStatusChange,
@@ -44,6 +46,11 @@ func CreateServer(name, path, model string, port int, files *files.Files, onStat
 }
 
 func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
+	if !s.authorizedLANRequest(r) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
 	state := s.mcpHandler
 	if state == nil {
 		http.Error(w, "MCP server is unavailable", http.StatusServiceUnavailable)
@@ -58,6 +65,33 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	handler.ServeHTTP(w, r)
+}
+
+func LANListenerAddress(port int, LANPassword string) string {
+	if LANPassword != "" {
+		return fmt.Sprintf("0.0.0.0:%d", port)
+	}
+	return fmt.Sprintf("127.0.0.1:%d", port)
+}
+
+func (s *Server) authorizedLANRequest(r *http.Request) bool {
+	if isLoopbackRemoteAddr(r.RemoteAddr) {
+		return true
+	}
+	if s.LANPassword == "" {
+		return false
+	}
+	fields := strings.Fields(r.Header.Get("Authorization"))
+	return len(fields) == 2 && strings.EqualFold(fields[0], "Bearer") && subtle.ConstantTimeCompare([]byte(fields[1]), []byte(s.LANPassword)) == 1
+}
+
+func isLoopbackRemoteAddr(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = strings.Trim(remoteAddr, "[]")
+	}
+	address := net.ParseIP(host)
+	return address != nil && address.IsLoopback()
 }
 
 func (s *Server) SetStatus(status StatusType) {
@@ -93,7 +127,7 @@ func (s *Server) Start() error {
 	}
 
 	s.SetStatus(Status.Starting)
-	address := fmt.Sprintf(":%d", s.Port)
+	address := LANListenerAddress(s.Port, s.LANPassword)
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		s.SetStatus(Status.Error)

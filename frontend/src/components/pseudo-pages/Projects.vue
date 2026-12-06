@@ -3,7 +3,7 @@ import { ref, onBeforeUnmount, onMounted, toRaw, watch } from 'vue'
 import SideModal from '../sideModal.vue'
 
 import { Events } from '@wailsio/runtime'
-import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../../bindings/mcp-creator/backend/backend'
+import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjectLANPassword, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../../bindings/mcp-creator/backend/backend'
 import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
 
 const projects = ref<ProjectSummary[]>([])
@@ -64,6 +64,11 @@ function friendlyDate(dateString: string) {
 const settingsModal = ref({
     open: false,
     initialName: '',
+    initialLANEnabled: false,
+    initialLANPassword: '',
+    LANEnabled: false,
+    LANPassword: '',
+    saving: false,
     type: 'Modify' as 'Modify' | 'Create',
     error: '',
     project: null as ProjectSummary | null,
@@ -75,6 +80,8 @@ watch(
         settingsModal.value.project?.path,
         settingsModal.value.project?.modelUsed,
         settingsModal.value.project?.port,
+        settingsModal.value.LANEnabled,
+        settingsModal.value.LANPassword,
     ],
     () => {
         settingsModal.value.error = ''
@@ -87,9 +94,15 @@ watch(
         if (!open) {
             // allow the SideModal component to fully unmount first (avoid blank modal)
             setTimeout(() => {
+                if (settingsModal.value.open) return
                 settingsModal.value = {
                     open: false,
                     initialName: '',
+                    initialLANEnabled: false,
+                    initialLANPassword: '',
+                    LANEnabled: false,
+                    LANPassword: '',
+                    saving: false,
                     type: 'Modify',
                     error: '',
                     project: null,
@@ -124,13 +137,25 @@ async function toggleStar(projectID: string) {
     }
 }
 
-function openOptions(projectID: string) {
+async function openOptions(projectID: string) {
     const project = projects.value.find(p => p.id === projectID)
     if (!project) return
+
+    let LANPassword = ''
+    try {
+        LANPassword = await GetProjectLANPassword(project.id)
+    } catch (error) {
+        console.error('Unable to load project LAN password', error)
+    }
 
     settingsModal.value = {
         open: true,
         initialName: project.name,
+        initialLANEnabled: project.lanStatus !== '',
+        initialLANPassword: LANPassword,
+        LANEnabled: project.lanStatus !== '',
+        LANPassword,
+        saving: false,
         type: 'Modify',
         error: '',
         project: structuredClone(toRaw(project)) as ProjectSummary,
@@ -138,6 +163,7 @@ function openOptions(projectID: string) {
 }
 
 async function updateModifiedProjects(cancelled: boolean = false) {
+    if (settingsModal.value.saving) return true
     if (cancelled) {
         settingsModal.value.open = false
         return
@@ -145,12 +171,22 @@ async function updateModifiedProjects(cancelled: boolean = false) {
 
     if (!settingsModal.value.project) return true;
 
+    const activeModal = settingsModal.value
+    activeModal.saving = true
+    try {
+    const LANPassword = settingsModal.value.LANEnabled ? settingsModal.value.LANPassword : ''
+    if (settingsModal.value.LANEnabled && !/^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9\s])[\x21-\x7E]{8,64}$/.test(LANPassword)) {
+        settingsModal.value.error = 'LAN password: use 8-64 characters with uppercase, lowercase, a number, and a symbol.'
+        return true
+    }
+
     if (settingsModal.value.type === 'Create') {
         const result = await CreateProject(
             settingsModal.value.project.name,
             settingsModal.value.project.path,
             settingsModal.value.project.modelUsed,
-            settingsModal.value.project.port
+            settingsModal.value.project.port,
+            LANPassword
         )
 
         if (result.statusCode !== 201) {
@@ -197,8 +233,23 @@ async function updateModifiedProjects(cancelled: boolean = false) {
                 }
             }
         }
+        if (settingsModal.value.LANEnabled !== settingsModal.value.initialLANEnabled || LANPassword !== settingsModal.value.initialLANPassword) {
+            const result = await ModifyProject(project.id, 'LANPassword', LANPassword)
+            if (result.statusCode !== 200) {
+                settingsModal.value.error = result.message
+                return true
+            }
+        }
         settingsModal.value.open = false
         await refreshProjects(false)
+    }
+    } catch (cause) {
+        if (settingsModal.value === activeModal) {
+            settingsModal.value.error = cause instanceof Error ? cause.message : 'Unable to save project'
+        }
+        return true
+    } finally {
+        if (settingsModal.value === activeModal) activeModal.saving = false
     }
 }
 
@@ -240,11 +291,17 @@ async function createProjectModal() {
         lastModified: new Date().toISOString(),
         modelUsed: '',
         status: 1,
+        lanStatus: '',
     }
 
     settingsModal.value = {
         open: true,
         initialName: project.name,
+        initialLANEnabled: false,
+        initialLANPassword: '',
+        LANEnabled: false,
+        LANPassword: '',
+        saving: false,
         type: 'Create',
         error: '',
         project,
@@ -303,7 +360,7 @@ async function createProjectModal() {
         <p v-if="projects.length === 0" id="no-projects">No projects?<br />Create one!</p>
 
         <!-- settings modal -->
-        <SideModal :open="settingsModal.open" :close="updateModifiedProjects">
+        <SideModal :open="settingsModal.open" :busy="settingsModal.saving" :close="updateModifiedProjects">
             <h2>{{ settingsModal.type == 'Create' ? 'Create Project' : 'Modify Project' }}</h2>
             <br />
             <div v-if="settingsModal.project" id="project-settings">
@@ -339,6 +396,15 @@ async function createProjectModal() {
                             <input type="number" id="project-port" v-model.number="settingsModal.project.port"/>
                         </span>
                         <p class="error" v-if="settingsModal.error.startsWith('port: ')">{{ settingsModal.error.slice('port: '.length) }}</p>
+                    </div>
+                    <div id="project-lan">
+                        <label for="project-lan-enabled">Expose to LAN</label>
+                        <input id="project-lan-enabled" type="checkbox" v-model="settingsModal.LANEnabled" />
+                        <div v-if="settingsModal.LANEnabled" class="lan-password">
+                            <label for="project-lan-password">Password</label>
+                            <input id="project-lan-password" type="text" autocomplete="off" v-model="settingsModal.LANPassword" placeholder="Enter a LAN password" maxlength="64" />
+                            <p>8–64 characters, including uppercase, lowercase, a number, and a symbol.</p>
+                        </div>
                     </div>
                 </details>
                 <p class="error" v-if="settingsModal.error && !settingsModal.error.startsWith('name: ') && !settingsModal.error.startsWith('path: ') && !settingsModal.error.startsWith('model: ') && !settingsModal.error.startsWith('port: ')">{{ settingsModal.error }}</p>
@@ -472,6 +538,43 @@ p.error {
     font-size: 0.8rem;
     color: white;
     background-color: #242424;
+}
+
+#project-lan {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 0 20px;
+}
+
+#project-lan-enabled {
+    accent-color: var(--accent);
+}
+
+.lan-password {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    margin-top: 10px;
+}
+
+.lan-password input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid #454545;
+    border-radius: 4px;
+    background: #242424;
+    color: white;
+}
+
+.lan-password p {
+    margin: 0;
+    color: #aaa;
+    font-size: 0.75rem;
 }
 
 table {
