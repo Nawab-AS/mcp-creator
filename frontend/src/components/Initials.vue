@@ -26,8 +26,8 @@ const color = computed(() => {
 <style scoped>
 
 .initials {
-  width: 30px;
-  height: 30px;
+  width: 1.875rem;
+  height: 1.875rem;
   background-color: v-bind('"hsl(" + color + ", 100%, 50%)"');
   border-radius: 50%;
   display: flex;

@@ -18,12 +18,12 @@ import { OpenStorageDir, Uninstall } from '../../../bindings/mcp-creator/backend
 <style scoped>
 #settings {
     min-height: 100%;
-    padding: 20px 16px;
+    padding: 1.25rem 1rem;
 }
 
 h1 {
     margin: 0;
-    margin-bottom: 24px;
+    margin-bottom: 1.5rem;
     color: #f3f6fb;
     font-size: 2rem;
 }
@@ -31,13 +31,13 @@ h1 {
 #buttons {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin-top: 30px;
+    gap: 0.625rem;
+    margin-top: 1.875rem;
 }
 
 #buttons button {
     width: fit-content;
-    padding: 7px 11px;
+    padding: 0.4375rem 0.6875rem;
     font: inherit;
     font-size: 0.85rem;
     font-weight: 600;

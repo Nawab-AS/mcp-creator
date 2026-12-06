@@ -53,8 +53,8 @@ async function close(cancelled?: boolean) {
     position: fixed;
     top: 0;
     left: 0;
-    width: 100vw;
-    height: 100vh;
+    width: 100%;
+    height: 100%;
     background-color: rgba(0, 0, 0, 0.58);
     z-index: 1000;
 }
@@ -72,11 +72,11 @@ async function close(cancelled?: boolean) {
     position: fixed;
     top: 0;
     right: 0;
-    width: 300px;
-    height: 100vh;
+    width: 18.75rem;
+    height: 100%;
     background-color: var(--surface);
     color: var(--text-primary);
-    padding: 20px;
+    padding: 1.25rem;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -103,13 +103,13 @@ async function close(cancelled?: boolean) {
 
 #modal-actions {
   flex: 0 0 auto;
-  margin-top: 16px;
+  margin-top: 1rem;
   display: flex;
-  gap: 8px;
+  gap: 0.5rem;
 }
 
 #modal-actions button {
-  padding: 6px 10px;
+  padding: 0.375rem 0.625rem;
   font-size: 0.8rem;
   font-weight: 600;
   border: 1px solid transparent;

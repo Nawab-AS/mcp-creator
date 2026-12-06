@@ -24,6 +24,7 @@ const isLinux = System.IsLinux()
 
 <template>
     <div id="app" :class="{ 'linux-layout': isLinux }">
+        <div id="modals"></div>
         <div id="sidebar">
             <div id="greeting">
                 <!-- <Initials :Initials="name.split(' ').map(s => s[0]).join('')" /> -->
@@ -54,6 +55,7 @@ const isLinux = System.IsLinux()
 
 <style scoped>
 #app {
+    position: relative;
     display: flex;
     width: 100%;
     height: 100vh;
@@ -61,9 +63,13 @@ const isLinux = System.IsLinux()
     color: #eee;
 }
 
+#modals {
+    display: contents;
+}
+
 #app.linux-layout {
-    width: 880px;
-    height: 495px;
+    width: 55rem;
+    height: 30.9375rem;
     place-self: center;
     transform: scale(var(--app-zoom, 1));
 }
@@ -73,9 +79,9 @@ const isLinux = System.IsLinux()
     position: relative;
     z-index: 1;
     height: 100%;
-    width: 200px;
-    min-width: 200px;
-    flex: 0 0 200px;
+    width: 12.5rem;
+    min-width: 12.5rem;
+    flex: 0 0 12.5rem;
 
     background-color: var(--surface);
     border-right: 1px solid var(--border);
@@ -85,12 +91,12 @@ const isLinux = System.IsLinux()
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 15px 10px;
+    padding: 0.9375rem 0.625rem;
 }
 
 #greeting>img {
-    width: 30px;
-    height: 30px;
+    width: 1.875rem;
+    height: 1.875rem;
     transition: all 0.2s ease-in-out;
     transition-delay: 0.1s;
     scale: 1.25;
@@ -118,7 +124,7 @@ hr {
 #data {
     display: flex;
     flex-direction: column;
-    height: calc(100% - 70px);
+    height: calc(100% - 4.375rem);
     min-height: 0;
 }
 
@@ -127,15 +133,15 @@ hr {
     flex: 0 0 auto;
     padding: 0;
     margin: 0;
-    gap: 10px;
+    gap: 0.625rem;
 }
 
 #menu>li {
-    margin: 10px 10px;
+    margin: 0.625rem 0.625rem;
     transition: all 0.3s ease-in-out;
     text-align: center;
     border-radius: var(--radius-control);
-    height: 36px;
+    height: 2.25rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -153,7 +159,7 @@ hr {
 #content {
     flex: 1;
     min-width: 0;
-    padding: 0px;
+    padding: 0;
 }
 
 #content>div {

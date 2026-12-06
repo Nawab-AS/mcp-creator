@@ -199,7 +199,7 @@ async function modifyModel(name: string) {
     display: flex;
     align-items: center;
     justify-content: space-between; */
-    margin: 20px 15px;
+    margin: 1.25rem 0.9375rem;
 }
 
 #header>h1 {
@@ -208,8 +208,8 @@ async function modifyModel(name: string) {
 }
 
 /* #header button {
-    margin-left: 10px;
-    padding: 5px 10px;
+    margin-left: 0.625rem;
+    padding: 0.3125rem 0.625rem;
     font-size: 1rem;
     border: none;
     border-radius: 5px;
@@ -220,7 +220,7 @@ async function modifyModel(name: string) {
 } */
 
 #status {
-    margin: 0 10px 8px;
+    margin: 0 0.625rem 0.5rem;
     color: #b7c6e9;
     font-size: 0.95rem;
 }
@@ -230,27 +230,27 @@ async function modifyModel(name: string) {
     flex: 1 1 auto;
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
-    padding: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(16.25rem, 1fr));
+    gap: 0.75rem;
+    padding: 1rem;
     overflow-y: auto;
     align-content: start;
 }
 
 .no-models {
-    width: 565px;
+    width: 35.3125rem;
     font-size: 1.2rem;
     color: #888;
     text-align: center;
     font-size: 1.2rem;
-    margin-top: 25vh;
+    margin-top: 7.75rem;
 }
 
 .model-card {
     display: flex;
     flex-direction: column;
-    min-height: 186px;
-    padding: 14px;
+    min-height: 11.625rem;
+    padding: 0.875rem;
     width: 100%;
     box-sizing: border-box;
     border: 1px solid #414141;
@@ -280,7 +280,7 @@ async function modifyModel(name: string) {
 
 .model-card p {
     text-align: left;
-    margin: 10px 0 0;
+    margin: 0.625rem 0 0;
     color: #bdbdbd;
     display: -webkit-box;
     font-size: 0.875rem;
@@ -296,15 +296,15 @@ async function modifyModel(name: string) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    min-height: 26px;
+    gap: 0.625rem;
+    min-height: 1.625rem;
     margin-top: auto;
-    padding-top: 12px;
+    padding-top: 0.75rem;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .model-meta code {
-    padding: 3px 7px;
+    padding: 0.1875rem 0.4375rem;
     border: 1px solid #4e4e4e;
     border-radius: 3px;
     background-color: #1b1b1b;
@@ -315,7 +315,7 @@ async function modifyModel(name: string) {
 }
 
 .model-action {
-    padding: 5px 9px;
+    padding: 0.3125rem 0.5625rem;
     border: 1px solid #176dcf;
     border-radius: 4px;
     background-color: #004f94;
@@ -350,13 +350,13 @@ async function modifyModel(name: string) {
 }
 
 .model-error {
-    margin: 0 16px;
+    margin: 0 1rem;
     color: #ff8a8a;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 35rem) {
     #header {
-        margin: 16px 12px;
+        margin: 1rem 0.75rem;
     }
 
     #header>h1 {
@@ -365,7 +365,7 @@ async function modifyModel(name: string) {
 
     #model-list {
         grid-template-columns: minmax(0, 1fr);
-        padding: 12px;
+        padding: 0.75rem;
     }
 }
 

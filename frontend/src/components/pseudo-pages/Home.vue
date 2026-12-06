@@ -88,15 +88,15 @@ function statusLabel(status?: number) {
     flex-direction: column;
     min-height: 100%;
     box-sizing: border-box;
-    padding: 20px 16px;
+    padding: 1.25rem 1rem;
 }
 
 .page-header {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 24px;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
 }
 
 h1, h2, p {
@@ -112,11 +112,11 @@ h1 {
 .status-summary, .running-status {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 0.4375rem;
 }
 
 .status-summary {
-    padding: 7px 10px;
+    padding: 0.4375rem 0.625rem;
     border: 1px solid #315f38;
     border-radius: 5px;
     background-color: #1f3222;
@@ -145,13 +145,13 @@ h1 {
 
 .server-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 12px;
-    max-width: 860px;
+    grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr));
+    gap: 0.75rem;
+    max-width: 53.75rem;
 }
 
 .message {
-    margin: 8px 0;
+    margin: 0.5rem 0;
     color: #bdbdbd;
 }
 
@@ -160,8 +160,8 @@ h1 {
 }
 
 .server-card {
-    min-height: 150px;
-    padding: 16px;
+    min-height: 9.375rem;
+    padding: 1rem;
     box-sizing: border-box;
     border: 1px solid #414141;
     border-radius: 6px;
@@ -172,15 +172,15 @@ h1 {
 .server-heading {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 0.75rem;
 }
 
 .server-icon {
     display: grid;
     place-items: center;
     flex: 0 0 auto;
-    width: 32px;
-    height: 32px;
+    width: 2rem;
+    height: 2rem;
     border: 1px solid #59677a;
     border-radius: 5px;
     background-color: #2b323c;
@@ -190,7 +190,7 @@ h1 {
 }
 
 h2 {
-    margin-bottom: 5px;
+    margin-bottom: 0.3125rem;
     color: #f3f6fb;
     font-size: 1rem;
     font-weight: 600;
@@ -207,16 +207,16 @@ h2 {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    margin-top: 26px;
-    padding-top: 12px;
+    gap: 0.625rem;
+    margin-top: 1.625rem;
+    padding-top: 0.75rem;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .lan-badge {
     display: inline-flex;
     align-items: center;
-    padding: 4px 8px;
+    padding: 0.25rem 0.5rem;
     border: 1px solid #735b28;
     border-radius: 4px;
     background: #332b1c;
@@ -255,7 +255,7 @@ h2 {
 }
 
 code {
-    padding: 4px 7px;
+    padding: 0.25rem 0.4375rem;
     border: 1px solid #4e4e4e;
     border-radius: 3px;
     background-color: #1b1b1b;
@@ -265,15 +265,15 @@ code {
     font-weight: 600;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 35rem) {
     #home {
-        padding: 16px 12px;
+        padding: 1rem 0.75rem;
     }
 
     .page-header {
         align-items: flex-start;
         flex-direction: column;
-        margin-bottom: 18px;
+        margin-bottom: 1.125rem;
     }
 
     h1 {

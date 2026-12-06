@@ -50,8 +50,8 @@ onUnmounted(() => {
 
 <style scoped>
 .exit-warning-host {
-    height: 0px;
-    width: 0px;
+    height: 0;
+    width: 0;
 }
 
 .modal-overlay {
@@ -60,17 +60,18 @@ onUnmounted(() => {
     left: 0;
     width: 100%;
     height: 100%;
-    padding: 20px;
+    padding: 1.25rem;
     background-color: rgba(0, 0, 0, 0.58);
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
+    z-index: 2000;
+    pointer-events: auto;
     animation: fadeIn 0.2s ease-out;
 }
 
 .modal {
-    width: min(100%, 420px);
+    width: min(100%, 26.25rem);
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-surface);
@@ -80,7 +81,7 @@ onUnmounted(() => {
 }
 
 .modal-header {
-    padding: 16px 18px;
+    padding: 1rem 1.125rem;
     border-bottom: 1px solid var(--border);
 }
 
@@ -92,7 +93,7 @@ onUnmounted(() => {
 }
 
 .modal-body {
-    padding: 18px;
+    padding: 1.125rem;
 }
 
 .modal-body p {
@@ -104,13 +105,13 @@ onUnmounted(() => {
 .modal-footer {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 14px 18px;
+    gap: 0.5rem;
+    padding: 0.875rem 1.125rem;
     border-top: 1px solid var(--border);
 }
 
 .btn {
-    padding: 6px 10px;
+    padding: 0.375rem 0.625rem;
     border-radius: var(--radius-control);
     font-size: 0.8rem;
     font-weight: 600;
@@ -149,7 +150,7 @@ onUnmounted(() => {
 @keyframes slideUp {
     from { 
         opacity: 0;
-        transform: translateY(20px);
+        transform: translateY(1.25rem);
     }
     to { 
         opacity: 1;

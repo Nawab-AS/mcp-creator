@@ -4,8 +4,8 @@ import { computed } from 'vue'
 
 
 // consts (TODO: move to props)
-const leftIndent = 20;
-const barWidth = 100;
+const leftIndent = 1.25;
+const barWidth = 6.25;
 const colors = {
   bar: {
     selected: '#2185ff',
@@ -32,7 +32,7 @@ const emit = defineEmits<{
 
 
 const indicatorStyle = computed(() => ({
-  transform: `translateX(${Math.max(0, props.options.indexOf(props.modelValue)) * barWidth}px)`,
+  transform: `translateX(${Math.max(0, props.options.indexOf(props.modelValue)) * barWidth}rem)`,
 }))
 
 function onClick(option: string) {
@@ -62,15 +62,15 @@ function onClick(option: string) {
   background-color: v-bind('colors.bar.unselected');
   width: 100%;
   display: flex;
-  padding-left: v-bind('leftIndent + "px"');
+  padding-left: v-bind('leftIndent + "rem"');
   border-bottom: 2px solid v-bind('colors.bar.unselected');
 }
 
 .selector-indicator {
   position: absolute;
-  left: v-bind('leftIndent + "px"');
+  left: v-bind('leftIndent + "rem"');
   bottom: -2px;
-  width: v-bind('barWidth + "px"');
+  width: v-bind('barWidth + "rem"');
   height: 2px;
   background-color: v-bind('colors.bar.selected');
   transition: transform 0.18s ease;
@@ -83,12 +83,12 @@ function onClick(option: string) {
 }
 
 p {
-  flex: 0 0 v-bind('barWidth + "px"');
-  padding: 8px 16px;
-  margin: 0px;
+  flex: 0 0 v-bind('barWidth + "rem"');
+  padding: 0.5rem 1rem;
+  margin: 0;
   cursor: pointer;
   color: v-bind('colors.text.unselected');
-  width: v-bind('barWidth + "px"');
+  width: v-bind('barWidth + "rem"');
   text-align: center;
 }
 

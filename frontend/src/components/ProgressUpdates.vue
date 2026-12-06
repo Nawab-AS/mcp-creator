@@ -107,16 +107,16 @@ onBeforeUnmount(() => {
     min-height: 0;
     flex: 0 1 auto;
     box-sizing: border-box;
-    padding: 10px;
+    padding: 0.625rem;
     overflow-y: auto;
-    max-height: 200px;
+    max-height: 12.5rem;
     margin-top: auto;
 }
 
 .updates-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
 }
 
 .progress-update {
@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
     min-width: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-surface);
-    padding: 8px;
+    padding: 0.5rem;
     background-color: var(--surface);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
 }
@@ -138,15 +138,15 @@ onBeforeUnmount(() => {
 .progress-update-enter-from,
 .progress-update-leave-to {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(-0.375rem);
 }
 
 .update-header {
     display: flex;
     align-items: start;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 7px;
+    gap: 0.5rem;
+    margin-bottom: 0.4375rem;
 }
 
 .update-header p {
@@ -183,7 +183,7 @@ onBeforeUnmount(() => {
 
 .progress-value {
     flex: 0 0 auto;
-    padding-top: 2px;
+    padding-top: 0.125rem;
     color: #8ebeff;
     font-size: 0.7rem;
     font-variant-numeric: tabular-nums;

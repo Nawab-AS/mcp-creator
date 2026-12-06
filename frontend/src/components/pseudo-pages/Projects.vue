@@ -423,7 +423,7 @@ async function createProjectModal() {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 20px 15px;
+    margin: 1.25rem 0.9375rem;
 }
 
 #header>h1, h2 {
@@ -432,8 +432,8 @@ async function createProjectModal() {
 }
 
 #header button {
-    margin-left: 10px;
-    padding: 5px 10px;
+    margin-left: 0.625rem;
+    padding: 0.3125rem 0.625rem;
     font-size: 1rem;
     border: none;
     border-radius: 5px;
@@ -455,9 +455,9 @@ async function createProjectModal() {
     outline: none;
     border: 1px solid #454545;
     border-radius: 5px;
-    padding: 5px 10px;
+    padding: 0.3125rem 0.625rem;
     width: 100%;
-    margin-top: 10px;
+    margin-top: 0.625rem;
     font-size: 0.8rem;
     color: white;
     background-color: #242424;
@@ -465,8 +465,8 @@ async function createProjectModal() {
 
 #project-path {
     display: flex;
-    gap: 5px;
-    margin-top: 5px;
+    gap: 0.3125rem;
+    margin-top: 0.3125rem;
 }
 
 #project-path input {
@@ -475,7 +475,7 @@ async function createProjectModal() {
     outline: none;
     direction: rtl;
     text-align: left;
-    padding: 5px 12px;
+    padding: 0.3125rem 0.75rem;
     border: 1px solid #454545;
     border-radius: 5px;
     background-color: #242424;
@@ -484,7 +484,7 @@ async function createProjectModal() {
 }
 
 #project-path button {
-    padding: 5px 12px;
+    padding: 0.3125rem 0.75rem;
     border: none;
     border-radius: 5px;
     cursor: pointer;
@@ -496,14 +496,14 @@ async function createProjectModal() {
 #project-model {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 0.625rem;
 }
 
 #project-model select {
     outline: none;
     border: 1px solid #454545;
     border-radius: 5px;
-    padding: 5px 10px;
+    padding: 0.3125rem 0.625rem;
     width: 100%;
     font-size: 0.8rem;
     color: white;
@@ -513,27 +513,27 @@ async function createProjectModal() {
 p.error {
     color: #b71c1c;
     font-size: 0.8rem;
-    margin: 5px 0 0 0;
+    margin: 0.3125rem 0 0 0;
 }
 
 #project-advanced {
-    margin-top: 10px;
+    margin-top: 0.625rem;
     border: 1px solid #454545;
     border-radius: 5px;
-    padding: 10px;
+    padding: 0.625rem;
 }
 
 #project-port label, #project-port p.error {
-    margin-left: 20px;
+    margin-left: 1.25rem;
 }
 
 #project-port input {
-    margin-left: 10px;
+    margin-left: 0.625rem;
     outline: none;
     border: 1px solid #454545;
     border-radius: 5px;
-    padding: 5px 10px;
-    width: 60px;
+    padding: 0.3125rem 0.625rem;
+    width: 3.75rem;
     text-align: center;
     font-size: 0.8rem;
     color: white;
@@ -544,8 +544,8 @@ p.error {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    gap: 8px;
-    margin: 14px 0 0 20px;
+    gap: 0.5rem;
+    margin: 0.875rem 0 0 1.25rem;
 }
 
 #project-lan-enabled {
@@ -556,15 +556,15 @@ p.error {
     grid-column: 1 / -1;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 0.375rem;
     width: 100%;
-    margin-top: 10px;
+    margin-top: 0.625rem;
 }
 
 .lan-password input {
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 8px;
+    padding: 0.375rem 0.5rem;
     border: 1px solid #454545;
     border-radius: 4px;
     background: #242424;
@@ -580,13 +580,13 @@ p.error {
 table {
     width: 100%;
     border-collapse: separate;
-    border-spacing: 0 10px;
+    border-spacing: 0 0.625rem;
     table-layout: fixed;
 }
 
 th, td {
     text-align: left;
-    padding: 5px 10px;
+    padding: 0.3125rem 0.625rem;
 }
 
 th {
@@ -647,8 +647,8 @@ td.project-name>p.path {
     flex-direction: row-reverse;
     overflow: hidden;
     white-space: nowrap;
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 15px);
-    mask-image: linear-gradient(to right, transparent 0%, #000 15px);
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 0.9375rem);
+    mask-image: linear-gradient(to right, transparent 0%, #000 0.9375rem);
 }
 
 
@@ -656,18 +656,18 @@ td.project-name>p.path {
     text-align: center;
     font-size: 1.2rem;
     color: #888;
-    margin-top: 20vh;
+    margin-top: 6.25rem;
 }
 
 .project-actions {
     display: flex;
-    gap: 10px;
-    margin-top: 16px;
-    padding-bottom: 12px;
+    gap: 0.625rem;
+    margin-top: 1rem;
+    padding-bottom: 0.75rem;
 }
 
 .project-actions > button {
-	padding: 5px 10px;
+	padding: 0.3125rem 0.625rem;
 	font-size: 1rem;
 	border: none;
 	border-radius: 5px;
