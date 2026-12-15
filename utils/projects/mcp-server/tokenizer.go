@@ -133,9 +133,15 @@ func (t *Tokenizer) EncodeDocument(document string) ([]DocumentChunk, error) {
 		tokenizers.WithReturnAttentionMask(),
 		tokenizers.WithReturnTypeIDs(),
 	}
-	fullEnc := t.tk.EncodeWithOptions(document, false, opts...)
+	fullEnc, err := t.tk.EncodeWithOptionsErr(document, false, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("error encoding document: %w", err)
+	}
 	if len(fullEnc.IDs) == 0 && len(document) > 0 {
 		return nil, fmt.Errorf("encoding failed")
+	}
+	if len(fullEnc.Offsets) != len(fullEnc.IDs) {
+		return nil, fmt.Errorf("tokenizer returned %d offsets for %d document tokens", len(fullEnc.Offsets), len(fullEnc.IDs))
 	}
 
 	// Convert to chunks
@@ -157,28 +163,23 @@ func (t *Tokenizer) EncodeDocument(document string) ([]DocumentChunk, error) {
 			return nil, fmt.Errorf("invalid tokenizer offsets for document chunk: %w", err)
 		}
 
-		// Encode this chunk WITH special tokens
-		chunkOpts := []tokenizers.EncodeOption{
-			tokenizers.WithReturnAttentionMask(),
-			tokenizers.WithReturnTypeIDs(),
+		contentTypeIDs := fullEnc.TypeIDs
+		if len(contentTypeIDs) >= int(end) {
+			contentTypeIDs = contentTypeIDs[start:end]
+		} else {
+			contentTypeIDs = nil
 		}
-		chunkEnc := t.tk.EncodeWithOptions(chunkText, true, chunkOpts...)
-		if len(chunkEnc.IDs) == 0 && len(chunkText) > 0 {
-			return nil, fmt.Errorf("error encoding chunk")
-		}
-
-		// Convert token IDs to the format used by ONNX inputs
-		inputIDs := singleSequenceIDs(chunkEnc.IDs, t.maxSequenceLength, t.sepID)
+		inputIDs, tokenTypeIDs := sequenceWithSpecialTokens(
+			fullEnc.IDs[start:end],
+			contentTypeIDs,
+			t.clsID,
+			t.sepID,
+		)
 		seqLen := len(inputIDs)
 
 		attentionMask := make([]int32, seqLen)
-		tokenTypeIDs := make([]int32, seqLen)
-
 		for i := range inputIDs {
 			attentionMask[i] = 1
-			if i < len(chunkEnc.TypeIDs) {
-				tokenTypeIDs[i] = int32(chunkEnc.TypeIDs[i])
-			}
 		}
 
 		chunks = append(chunks, DocumentChunk{
@@ -193,6 +194,21 @@ func (t *Tokenizer) EncodeDocument(document string) ([]DocumentChunk, error) {
 		}
 	}
 	return chunks, nil
+}
+
+func sequenceWithSpecialTokens(contentIDs, contentTypeIDs []uint32, clsID, sepID uint32) ([]int32, []int32) {
+	inputIDs := make([]int32, len(contentIDs)+num_special_tokens)
+	tokenTypeIDs := make([]int32, len(inputIDs))
+	inputIDs[0] = int32(clsID)
+	inputIDs[len(inputIDs)-1] = int32(sepID)
+
+	for index, id := range contentIDs {
+		inputIDs[index+1] = int32(id)
+		if index < len(contentTypeIDs) {
+			tokenTypeIDs[index+1] = int32(contentTypeIDs[index])
+		}
+	}
+	return inputIDs, tokenTypeIDs
 }
 
 func textFromByteOffsets(text string, start, end uint) (string, error) {
