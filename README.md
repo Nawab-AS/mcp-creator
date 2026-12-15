@@ -8,11 +8,11 @@ One of the main limitations with AI is its limited context window. While this is
 > **Agentic RAG** is basically a way to search in a given knowledgebase via an MCP server (hence the name)
 >
 > The main Algorithm for this is **hybrid search** which means searching by meaning.
-> Basically, searching for 'atom splitting' will be the same results as 'nuclear fusion'. While this may
+> Basically, searching for 'atom splitting' will be the same results as 'nuclear fission'. While this may
 > seem insignificant, it cuts token usage by a huge margin.
 
 Now that you know, it now seems obvious that it is extremely useful when searching large knowledgebases such
-as internal wikis, class notes (my inspiration), obsidian vaults, etc. However, to create these servers requires a significant amount of technical knowledge and energy.
+as internal wikis, class notes, obsidian vaults, etc. However, to create these servers requires a significant amount of technical knowledge and energy.
 
 The aim of this project is to make it very simple to create these MCP servers on consumer-grade hardware and *especially* for non-technical people.
 

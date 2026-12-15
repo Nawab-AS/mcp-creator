@@ -1,7 +1,7 @@
 version: '3'
 
 info:
-  companyName: "MCP Creator"
+  companyName: "Nawab-AS"
   productName: "MCP Creator"
   productIdentifier: "com.nawab-as.mcp-creator"
   description: "Manage local MCP document search servers."
