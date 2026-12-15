@@ -35,7 +35,7 @@ tasks:
           ARCH: '{{.TEST_ARCH}}'
     cmds:
       - |
-        CGO_LDFLAGS="$(cat libtokenizers/{{.GOOS}}-{{.TEST_ARCH}}/cgo_ldflags.txt)" \
+        CGO_LDFLAGS="$(cat build/libtokenizers/{{.GOOS}}-{{.TEST_ARCH}}/cgo_ldflags.txt)" \
         go test {{.GO_TEST_ARGS}}
     vars:
       TEST_ARCH: '{{.ARCH | default ARCH}}'

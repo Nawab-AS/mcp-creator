@@ -28,8 +28,8 @@ tasks:
     cmds:
       - GOOS='{{.GOOS}}' GOARCH='{{.GOARCH}}' bash {{.ROOT_DIR}}/build/download_tokenizers.sh
     generates:
-      - libtokenizers/{{.GOOS}}-{{.GOARCH}}/libtokenizers.a
-      - libtokenizers/{{.GOOS}}-{{.GOARCH}}/cgo_ldflags.txt
+      - build/libtokenizers/{{.GOOS}}-{{.GOARCH}}/libtokenizers.a
+      - build/libtokenizers/{{.GOOS}}-{{.GOARCH}}/cgo_ldflags.txt
     vars:
       GOOS: linux
       GOARCH: '{{.ARCH | default ARCH}}'
@@ -47,7 +47,7 @@ tasks:
     cmds:
       - mkdir -p {{.BIN_DIR}}
       - |
-        CGO_LDFLAGS="$(cat libtokenizers/linux-{{.ARCH | default ARCH}}/cgo_ldflags.txt)" \
+        CGO_LDFLAGS="$(cat build/libtokenizers/linux-{{.ARCH | default ARCH}}/cgo_ldflags.txt)" \
         go build {{.BUILD_FLAGS}} -o '{{.OUTPUT}}'
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
@@ -75,7 +75,7 @@ tasks:
         msg: Docker image '{{.CROSS_IMAGE}}' not found. Run 'wails3 task setup:docker'.
     cmds:
       - |
-        docker run --rm -v '{{.ROOT_DIR}}:/app' {{.DOCKER_MOUNTS}} -e APP_NAME='{{.APP_NAME}}' -e CGO_CPPFLAGS='-DSQLITE_ENABLE_FTS5' -e CGO_LDFLAGS="$(cat libtokenizers/linux-{{.DOCKER_ARCH}}/cgo_ldflags.txt)" {{.CROSS_IMAGE}} linux {{.DOCKER_ARCH}}
+        docker run --rm -v '{{.ROOT_DIR}}:/app' {{.DOCKER_MOUNTS}} -e APP_NAME='{{.APP_NAME}}' -e CGO_CPPFLAGS='-DSQLITE_ENABLE_FTS5' -e CGO_LDFLAGS="$(cat build/libtokenizers/linux-{{.DOCKER_ARCH}}/cgo_ldflags.txt)" {{.CROSS_IMAGE}} linux {{.DOCKER_ARCH}}
       - mkdir -p {{.BIN_DIR}}
       - mv 'bin/{{.APP_NAME}}-linux-{{.DOCKER_ARCH}}' '{{.OUTPUT}}'
     vars:

@@ -7,7 +7,7 @@ set -e
 # Configuration
 TOKENIZERS_VERSION="v1.27.0"
 BASE_URL="https://github.com/daulet/tokenizers/releases/download/${TOKENIZERS_VERSION}"
-LIB_DIR="libtokenizers"
+LIB_DIR="build/libtokenizers"
 
 # Detect platform and architecture
 GOOS="${GOOS:-$(go env GOOS)}"
