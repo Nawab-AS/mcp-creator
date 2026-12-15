@@ -12,7 +12,7 @@ import (
 
 type modelRunner struct {
 	mu          sync.Mutex
-	tokenizer   Tokenizer
+	tokenizer   *Tokenizer
 	inputs      []ort.InputOutputInfo
 	outputNames []string
 	outputSize  int
@@ -79,7 +79,7 @@ func createRunner(name string, fileManager *files.Files) (*modelRunner, error) {
 	}
 
 	return &modelRunner{
-		tokenizer:   *tokenizer,
+		tokenizer:   tokenizer,
 		inputs:      inputs,
 		outputNames: []string{selectedOutput.Name},
 		outputSize:  outputSize,
@@ -127,6 +127,10 @@ func (r *modelRunner) Close() {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.tokenizer != nil {
+		r.tokenizer.Close()
+		r.tokenizer = nil
+	}
 	if r.session != nil {
 		r.session.Destroy()
 		r.session = nil

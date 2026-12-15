@@ -27,6 +27,24 @@ tasks:
     cmds:
       - task: "{{.GOOS}}:run"
 
+  test:
+    summary: Runs Go tests with tokenizer linker flags; pass arguments as GO_TEST_ARGS
+    deps:
+      - task: "{{.GOOS}}:download:tokenizers"
+        vars:
+          ARCH: '{{.TEST_ARCH}}'
+    cmds:
+      - |
+        CGO_LDFLAGS="$(cat libtokenizers/{{.GOOS}}-{{.TEST_ARCH}}/cgo_ldflags.txt)" \
+        go test {{.GO_TEST_ARGS}}
+    vars:
+      TEST_ARCH: '{{.ARCH | default ARCH}}'
+      GO_TEST_ARGS: '{{.GO_TEST_ARGS | default "./..."}}'
+    env:
+      GOOS: '{{.GOOS}}'
+      GOARCH: '{{.TEST_ARCH}}'
+      CGO_ENABLED: 1
+
   dev:
     summary: Runs the application in development mode
     cmds:

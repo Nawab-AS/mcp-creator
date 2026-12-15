@@ -86,7 +86,7 @@ func TestHybridSearchRejectsOversizedQueryBeforeRuntimeAccess(t *testing.T) {
 }
 
 func TestSingleSequenceIDsTruncatesAndPreservesSeparator(t *testing.T) {
-	got := singleSequenceIDs([]int{101, 11, 12, 13, 14, 102}, 4, 102)
+	got := singleSequenceIDs([]uint32{101, 11, 12, 13, 14, 102}, 4, 102)
 	want := []int32{101, 11, 12, 102}
 	if len(got) != len(want) {
 		t.Fatalf("singleSequenceIDs() = %v, want %v", got, want)
