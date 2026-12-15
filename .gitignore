@@ -4,3 +4,4 @@ frontend/dist/*
 !frontend/dist/.gitkeep
 .task/*
 /build/libtokenizers/
+utils/projects/mcp-server/onnxruntime_embed/

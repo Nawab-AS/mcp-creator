@@ -35,6 +35,19 @@ tasks:
       GOOS: darwin
       GOARCH: '{{.ARCH | default ARCH}}'
 
+  download:onnxruntime:
+    summary: Downloads and stages ONNX Runtime for macOS
+    internal: true
+    cmds:
+      - GOOS='{{.GOOS}}' GOARCH='{{.GOARCH}}' bash {{.ROOT_DIR}}/build/download_onnxruntime.sh
+      - git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git update-index --skip-worktree utils/projects/mcp-server/onnxruntime_embed.go || true
+    generates:
+      - utils/projects/mcp-server/onnxruntime_embed/{{.GOOS}}-{{.GOARCH}}/libonnxruntime.1.30.0.dylib
+      - utils/projects/mcp-server/onnxruntime_embed.go
+    vars:
+      GOOS: darwin
+      GOARCH: '{{.ARCH | default ARCH}}'
+
   build:native:
     summary: Builds the macOS application natively
     internal: true
@@ -43,6 +56,9 @@ tasks:
       - task: common:build:frontend
       - task: common:generate:icons
       - task: download:tokenizers
+        vars:
+          ARCH: '{{.ARCH | default ARCH}}'
+      - task: download:onnxruntime
         vars:
           ARCH: '{{.ARCH | default ARCH}}'
     cmds:
@@ -70,6 +86,9 @@ tasks:
       - task: common:build:frontend
       - task: common:generate:icons
       - task: download:tokenizers
+        vars:
+          ARCH: '{{.DOCKER_ARCH}}'
+      - task: download:onnxruntime
         vars:
           ARCH: '{{.DOCKER_ARCH}}'
     preconditions:

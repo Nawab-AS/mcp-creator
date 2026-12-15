@@ -1,10 +1,10 @@
 package mcpServer
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -36,129 +36,100 @@ func TestOnnxBinaryNameUsesCanonicalFilename(t *testing.T) {
 	}
 }
 
-func TestWheelSupportsPlatformTagsAcrossPythonABIs(t *testing.T) {
+func TestOnnxProviderName(t *testing.T) {
 	tests := []struct {
-		filename string
-		goos     string
-		goarch   string
-		want     bool
+		goos   string
+		goarch string
+		want   string
 	}{
-		{"onnxruntime-1.30.0-cp312-cp312-win_amd64.whl", "windows", "amd64", true},
-		{"onnxruntime-1.30.0-cp314-cp314-win_arm64.whl", "windows", "arm64", true},
-		{"onnxruntime-1.30.0-cp313-cp313-macosx_14_0_arm64.whl", "darwin", "arm64", true},
-		{"onnxruntime-1.30.0-cp312-cp312-manylinux_2_17_x86_64.whl", "linux", "amd64", true},
-		{"onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_aarch64.whl", "linux", "arm64", true},
-		{"onnxruntime-1.30.0-cp311-cp311-manylinux_2_34_x86_64.whl", "linux", "amd64", false},
-		{"onnxruntime-1.30.0-cp311-cp311-macosx_15_0_arm64.whl", "darwin", "arm64", false},
-		{"onnxruntime-1.30.0-cp311-cp311-macosx_14_0_x86_64.whl", "darwin", "amd64", false},
+		{goos: "windows", goarch: "amd64", want: "onnxruntime_providers_shared.dll"},
+		{goos: "windows", goarch: "arm64", want: "onnxruntime_providers_shared.dll"},
+		{goos: "linux", goarch: "amd64", want: "libonnxruntime_providers_shared.so"},
+		{goos: "linux", goarch: "arm64", want: "libonnxruntime_providers_shared.so"},
+		{goos: "darwin", goarch: "arm64", want: ""},
 	}
 	for _, test := range tests {
-		t.Run(test.filename, func(t *testing.T) {
-			if got := wheelSupportsPlatform(test.filename, test.goos, test.goarch); got != test.want {
-				t.Errorf("wheelSupportsPlatform() = %t, want %t", got, test.want)
+		t.Run(test.goos+"/"+test.goarch, func(t *testing.T) {
+			got, err := onnxProviderName(test.goos, test.goarch)
+			if err != nil {
+				t.Fatalf("onnxProviderName() error = %v", err)
+			}
+			if got != test.want {
+				t.Errorf("onnxProviderName() = %q, want %q", got, test.want)
 			}
 		})
 	}
 }
 
-func TestFindOnnxWheelSelectsCompatibleWheelAndTrimsDigest(t *testing.T) {
-	compatible := testWheel(
-		"onnxruntime-1.30.0-cp312-cp312-manylinux_2_17_x86_64.whl",
-		"https://files.pythonhosted.org/packages/runtime.whl",
-		"  "+strings.Repeat("a", 64)+"\n",
-	)
-	incompatible := testWheel(
-		"onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_aarch64.whl",
-		"https://files.pythonhosted.org/packages/arm.whl",
-		strings.Repeat("b", 64),
-	)
-	server := metadataServer(t, http.StatusOK, incompatible, compatible)
-	defer server.Close()
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
 
-	wheel, err := findOnnxWheel(server.Client(), server.URL, "linux", "amd64")
+func TestEnsureEmbeddedLibraryExtractsAndVerifies(t *testing.T) {
+	data := []byte("fake onnxruntime library")
+	target := filepath.Join(t.TempDir(), "libonnxruntime.so")
+
+	if err := ensureEmbeddedLibrary(target, data, sha256Hex(data)); err != nil {
+		t.Fatalf("ensureEmbeddedLibrary() error = %v", err)
+	}
+	got, err := os.ReadFile(target)
 	if err != nil {
-		t.Fatalf("findOnnxWheel() error = %v", err)
+		t.Fatalf("read extracted library: %v", err)
 	}
-	if wheel.Filename != compatible.Filename {
-		t.Errorf("selected %q, want %q", wheel.Filename, compatible.Filename)
-	}
-	if wheel.Digests.SHA256 != strings.Repeat("a", 64) {
-		t.Errorf("digest was not trimmed: %q", wheel.Digests.SHA256)
+	if string(got) != string(data) {
+		t.Fatalf("extracted library = %q, want %q", got, data)
 	}
 }
 
-func TestFindOnnxWheelRejectsMissingCompatibleWheel(t *testing.T) {
-	server := metadataServer(t, http.StatusOK, testWheel(
-		"onnxruntime-1.30.0-cp311-cp311-manylinux_2_28_aarch64.whl",
-		"https://files.pythonhosted.org/packages/arm.whl",
-		strings.Repeat("a", 64),
-	))
-	defer server.Close()
-
-	if _, err := findOnnxWheel(server.Client(), server.URL, "linux", "amd64"); err == nil {
-		t.Fatal("findOnnxWheel() unexpectedly found a compatible wheel")
+func TestEnsureEmbeddedLibraryReusesMatchingFile(t *testing.T) {
+	data := []byte("already extracted library")
+	target := filepath.Join(t.TempDir(), "libonnxruntime.so")
+	if err := os.WriteFile(target, data, 0644); err != nil {
+		t.Fatalf("write existing library: %v", err)
 	}
-}
-
-func TestFindOnnxWheelRejectsInvalidURLs(t *testing.T) {
-	for _, test := range []struct {
-		name string
-		url  string
-	}{
-		{name: "wrong host", url: "https://example.com/runtime.whl"},
-		{name: "insecure scheme", url: "http://files.pythonhosted.org/runtime.whl"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			server := metadataServer(t, http.StatusOK, testWheel(
-				"onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_x86_64.whl",
-				test.url,
-				strings.Repeat("a", 64),
-			))
-			defer server.Close()
-
-			if _, err := findOnnxWheel(server.Client(), server.URL, "linux", "amd64"); err == nil {
-				t.Fatal("findOnnxWheel() unexpectedly accepted invalid URL")
-			}
-		})
-	}
-}
-
-func TestFindOnnxWheelRejectsInvalidDigest(t *testing.T) {
-	server := metadataServer(t, http.StatusOK, testWheel(
-		"onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_x86_64.whl",
-		"https://files.pythonhosted.org/runtime.whl",
-		strings.Repeat("z", 64),
-	))
-	defer server.Close()
-
-	if _, err := findOnnxWheel(server.Client(), server.URL, "linux", "amd64"); err == nil {
-		t.Fatal("findOnnxWheel() unexpectedly accepted a non-hex digest")
-	}
-}
-
-func TestFindOnnxWheelRejectsNonOKResponse(t *testing.T) {
-	server := metadataServer(t, http.StatusServiceUnavailable)
-	defer server.Close()
-
-	if _, err := findOnnxWheel(server.Client(), server.URL, "linux", "amd64"); err == nil {
-		t.Fatal("findOnnxWheel() unexpectedly accepted a non-200 response")
-	}
-}
-
-func testWheel(filename, downloadURL, digest string) pypiWheel {
-	wheel := pypiWheel{Filename: filename, URL: downloadURL}
-	wheel.Digests.SHA256 = digest
-	return wheel
-}
-
-func metadataServer(t *testing.T, status int, wheels ...pypiWheel) *httptest.Server {
-	t.Helper()
-	metadata, err := json.Marshal(pypiRelease{URLs: wheels})
+	before, err := os.Stat(target)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("stat existing library: %v", err)
 	}
-	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
-		writer.WriteHeader(status)
-		_, _ = writer.Write(metadata)
-	}))
+
+	if err := ensureEmbeddedLibrary(target, data, sha256Hex(data)); err != nil {
+		t.Fatalf("ensureEmbeddedLibrary() error = %v", err)
+	}
+	after, err := os.Stat(target)
+	if err != nil {
+		t.Fatalf("stat library after reuse: %v", err)
+	}
+	if !before.ModTime().Equal(after.ModTime()) {
+		t.Fatal("ensureEmbeddedLibrary() rewrote a file whose checksum already matched")
+	}
+}
+
+func TestEnsureEmbeddedLibraryReplacesMismatchedFile(t *testing.T) {
+	data := []byte("correct library")
+	target := filepath.Join(t.TempDir(), "libonnxruntime.so")
+	if err := os.WriteFile(target, []byte("stale library"), 0644); err != nil {
+		t.Fatalf("write stale library: %v", err)
+	}
+
+	if err := ensureEmbeddedLibrary(target, data, sha256Hex(data)); err != nil {
+		t.Fatalf("ensureEmbeddedLibrary() error = %v", err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("read replaced library: %v", err)
+	}
+	if string(got) != string(data) {
+		t.Fatalf("replaced library = %q, want %q", got, data)
+	}
+}
+
+func TestEnsureEmbeddedLibraryRejectsChecksumMismatch(t *testing.T) {
+	data := []byte("library bytes")
+	target := filepath.Join(t.TempDir(), "libonnxruntime.so")
+
+	err := ensureEmbeddedLibrary(target, data, sha256Hex([]byte("different bytes")))
+	if err == nil {
+		t.Fatal("ensureEmbeddedLibrary() expected a checksum mismatch error")
+	}
 }

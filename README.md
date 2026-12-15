@@ -64,8 +64,9 @@ To develop the project locally, install:
 - [Go](https://go.dev/dl/) 1.27 or newer
 - [Node.js](https://nodejs.org/en/download) 22 or newer
 - [Wails v3](https://wails.io/docs/gettingstarted/installation)
+- [Git](https://git-scm.com/downloads)
 
-Windows x64, macOS Apple Silicon (macOS 14+), and Linux x86_64/ARM64 are supported. Linux ONNX Runtime wheels require glibc 2.28 or newer. Linux development builds also require the native GTK and WebKit development packages:
+Windows x64, macOS Apple Silicon (macOS 15+), and Linux x86_64/ARM64 are supported. Linux ONNX Runtime wheels require glibc 2.28 or newer. Linux development builds also require the native GTK and WebKit development packages:
 
 ```bash
 # debian

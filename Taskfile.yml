@@ -33,6 +33,9 @@ tasks:
       - task: "{{.GOOS}}:download:tokenizers"
         vars:
           ARCH: '{{.TEST_ARCH}}'
+      - task: "{{.GOOS}}:download:onnxruntime"
+        vars:
+          ARCH: '{{.TEST_ARCH}}'
     cmds:
       - |
         CGO_LDFLAGS="$(cat build/libtokenizers/{{.GOOS}}-{{.TEST_ARCH}}/cgo_ldflags.txt)" \
