@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import { System } from "@wailsio/runtime";
 // import Initials from "./components/Initials.vue";
 import Home from "./components/pseudo-pages/Home.vue";
@@ -20,10 +20,32 @@ const pages = {
 // const name = ref("Hi S") // Initials: HS
 const page = ref("home")
 const isLinux = System.IsLinux()
+const appElement = ref<HTMLElement | null>(null)
+
+const updateLinuxZoom = () => {
+    if (!appElement.value) return
+
+    const zoom = Math.min(
+        window.innerWidth / appElement.value.offsetWidth,
+        window.innerHeight / appElement.value.offsetHeight,
+    )
+    appElement.value.style.setProperty("--app-zoom", String(zoom))
+}
+
+onMounted(() => {
+    if (!isLinux) return
+
+    updateLinuxZoom()
+    window.addEventListener("resize", updateLinuxZoom)
+})
+
+onBeforeUnmount(() => {
+    window.removeEventListener("resize", updateLinuxZoom)
+})
 </script>
 
 <template>
-    <div id="app" :class="{ 'linux-layout': isLinux }">
+    <div id="app" ref="appElement" :class="{ 'linux-layout': isLinux }">
         <div id="modals"></div>
         <div id="sidebar">
             <div id="greeting">
@@ -54,24 +76,8 @@ const isLinux = System.IsLinux()
 </template>
 
 <style scoped>
-#app {
-    position: relative;
-    display: flex;
-    width: 100%;
-    height: 100vh;
-    overflow: hidden;
-    color: #eee;
-}
-
 #modals {
     display: contents;
-}
-
-#app.linux-layout {
-    width: 55rem;
-    height: 30.9375rem;
-    place-self: center;
-    transform: scale(var(--app-zoom, 1));
 }
 
 #sidebar {

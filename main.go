@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -39,8 +38,8 @@ func main() {
 		Width:  16 * 55,
 		Height: 9 * 55,
 
-		MinWidth:  16 * 30,
-		MinHeight: 9 * 30,
+		MinWidth:  16 * 40,
+		MinHeight: 9 * 40,
 
 		MaxWidth:  16 * 150,
 		MaxHeight: 9 * 150,
@@ -64,21 +63,13 @@ func main() {
 			mainWindow.SetSize(width, height)
 		}
 
-		zoomWidth := float64(width)
 		if runtime.GOOS == "linux" {
-			zoomWidth = math.Min(float64(widthRaw), float64(heightRaw)*16.0/9.0)
+			return
 		}
-		zoom := zoomWidth / (16 * 55)
+
+		zoom := float64(width) / (16 * 55)
 		if zoom != lastZoom {
-			if runtime.GOOS == "linux" {
-				zoomValue := strconv.FormatFloat(zoom, 'f', -1, 64)
-				mainWindow.ExecJS(fmt.Sprintf(
-					"document.querySelector('#app.linux-layout')?.style.setProperty('--app-zoom', '%s')",
-					zoomValue,
-				))
-			} else {
-				mainWindow.SetZoom(zoom)
-			}
+			mainWindow.SetZoom(zoom)
 			lastZoom = zoom
 		}
 	})
