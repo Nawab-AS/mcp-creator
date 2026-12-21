@@ -67,11 +67,11 @@ func (s *Server) serveMCP(w http.ResponseWriter, r *http.Request) {
 	handler.ServeHTTP(w, r)
 }
 
-func LANListenerAddress(port int, LANPassword string) string {
-	if LANPassword != "" {
-		return fmt.Sprintf("0.0.0.0:%d", port)
+func (s *Server) LANListenerAddress() string {
+	if s.LANPassword != "" {
+		return fmt.Sprintf("0.0.0.0:%d", s.Port)
 	}
-	return fmt.Sprintf("127.0.0.1:%d", port)
+	return fmt.Sprintf("127.0.0.1:%d", s.Port)
 }
 
 func (s *Server) authorizedLANRequest(r *http.Request) bool {
@@ -127,7 +127,7 @@ func (s *Server) Start() error {
 	}
 
 	s.SetStatus(Status.Starting)
-	address := LANListenerAddress(s.Port, s.LANPassword)
+	address := s.LANListenerAddress()
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		s.SetStatus(Status.Error)
@@ -502,7 +502,7 @@ func (s *Server) IsRunning() bool {
 	}
 	s.httpRuntime.mu.Lock()
 	defer s.httpRuntime.mu.Unlock()
-	return s.httpRuntime.server != nil
+	return s.httpRuntime.server != nil && s.Status != Status.Offline
 }
 
 func (s *Server) Delete() error {
@@ -512,7 +512,7 @@ func (s *Server) Delete() error {
 	return (&vectorDB{dbPath: s.dbPath}).DeleteDatabase()
 }
 
-func (s *Server) ResetModel(model string) error {
+func (s *Server) ModifyModel(model string) error {
 	if model == s.Model {
 		return nil
 	}

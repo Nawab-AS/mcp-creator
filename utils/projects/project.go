@@ -28,9 +28,6 @@ func CreateProject(UUID, name, path, model string, port int, onStatusChange func
 		Port:         port,
 		LAN_password: encryptedLANPassword,
 		LANPassword:  LANPassword,
-		runtimeStatus: &projectRuntimeStatus{
-			status: Status.Offline,
-		},
 
 		// runtime
 		OnStatusChange: onStatusChange,
@@ -48,74 +45,21 @@ func CreateProject(UUID, name, path, model string, port int, onStatusChange func
 }
 
 func (p *Project) hoistStatus(from, to mcpServer.StatusType) {
-	p.setStatus(to)
+	p.Status = to
 	if p.OnStatusChange != nil {
 		p.OnStatusChange(from, to)
 	}
 }
 
-func (p *Project) CurrentStatus() mcpServer.StatusType {
-	if p.runtimeStatus != nil {
-		return p.runtimeStatus.get()
+func (p *Project) IsExposedToLAN() bool { // TODO: redundancy check
+	if p.LAN_password == "" || !p.server.IsRunning() {
+		return false
 	}
-	return p.Status
-}
-
-func (p *Project) setStatus(status mcpServer.StatusType) {
-	p.Status = status
-	if p.runtimeStatus != nil {
-		p.runtimeStatus.set(status)
-	}
-}
-
-func (p *Project) LANExposureStatus() string {
-	if p.LAN_password == "" {
-		return ""
-	}
-	switch p.LANIssue {
-	case "master-key-unavailable":
-		return "Master key unavailable"
-	case "could-not-decrypt":
-		return "Could not decrypt"
-	}
-	if p.LANPassword != "" && p.server.IsRunning() {
-		return "Exposed to LAN"
-	}
-	return "LAN offline"
-}
-
-func (p *Project) ModifyLANPassword(encrypted, password string) network.Response {
-	wasRunning := p.server.IsRunning()
-	oldEncrypted, oldPassword := p.LAN_password, p.LANPassword
-	oldIssue := p.LANIssue
-	if wasRunning {
-		if err := p.server.Stop(); err != nil {
-			return network.NewResponse(true, fmt.Sprintf("error stopping server before LAN settings change: %v", err))
-		}
-	}
-	p.LAN_password = encrypted
-	p.LANPassword = password
-	p.LANIssue = ""
-	p.server.LANPassword = password
-	if wasRunning {
-		if err := p.server.Start(); err != nil {
-			p.LAN_password = oldEncrypted
-			p.LANPassword = oldPassword
-			p.LANIssue = oldIssue
-			p.server.LANPassword = oldPassword
-			if rollbackErr := p.server.Start(); rollbackErr != nil {
-				return network.NewResponse(true, fmt.Sprintf("LAN settings change failed: %v; rollback failed: %v", err, rollbackErr))
-			}
-			return network.NewResponse(true, fmt.Sprintf("error restarting server with LAN settings: %v", err))
-		}
-	}
-	p.LastModified = Now()
-	return network.NewResponse(false, "LAN settings updated successfully")
+	return true
 }
 
 func (p *Project) Start() network.Response {
 	if err := p.server.Start(); err != nil {
-		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error starting server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project started successfully")
@@ -123,27 +67,23 @@ func (p *Project) Start() network.Response {
 
 func (p *Project) Stop() network.Response {
 	if err := p.server.Stop(); err != nil {
-		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error stopping server for project %s: %v", p.Name, err))
 	}
 	return network.NewResponse(false, "Project stopped successfully")
 }
 
 func (p *Project) Index(onProgress func(string, string, float32)) network.Response {
+	p.LastModified = Now()
 	if err := p.server.IndexDirectory(onProgress); err != nil {
-		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error indexing project: %v", err))
 	}
-	p.LastModified = Now()
 	return network.NewResponse(false, "Project indexed successfully")
 }
 
 func (p *Project) Delete() network.Response {
 	if err := p.server.Delete(); err != nil {
-		p.setStatus(Status.Error)
 		return network.NewResponse(true, fmt.Sprintf("error deleting project data: %v", err))
 	}
-	p.setStatus(Status.Offline)
 	p.LastModified = Now()
 	return network.NewResponse(false, "Project deleted successfully")
 }
@@ -184,53 +124,57 @@ func (p *Project) ModifyName(newName string) network.Response {
 func (p *Project) ModifyModel(newModel string) network.Response {
 	if strings.TrimSpace(newModel) == "" {
 		return network.NewResponse(true, "model: cannot be empty")
-	}
-	if newModel == p.Model {
+
+	} else if newModel == p.Model {
 		return network.NewResponse(false, "Project model is unchanged")
 	}
-	wasRunning := p.server.IsRunning()
-	oldModel := p.Model
-	if err := p.server.ResetModel(newModel); err != nil {
+	p.LastModified = Now()
+
+	if err := p.server.ModifyModel(newModel); err != nil {
 		return network.NewResponse(true, fmt.Sprintf("error changing model: %v", err))
 	}
-	rollback := func(cause error) network.Response {
-		if err := p.server.ResetModel(oldModel); err != nil {
-			return network.NewResponse(true, fmt.Sprintf("%v; failed to restore previous model: %v", cause, err))
+
+	p.Model = newModel
+	return network.NewResponse(false, "Project model updated successfully")
+}
+
+func (p *Project) ModifyLANPassword(encrypted, password string) network.Response { // TODO: redundancy check
+	p.LastModified = Now()
+	wasRunning := p.server.IsRunning()
+	oldEncrypted, oldPassword := p.LAN_password, p.LANPassword
+	if wasRunning {
+		if res := p.Stop(); res.IsErr {
+			return network.NewResponse(true, fmt.Sprintf("error stopping server before LAN settings change: %v", res.Message))
 		}
-		if res := p.Index(nil); res.IsErr {
-			return network.NewResponse(true, fmt.Sprintf("%v; previous model restored but reindexing failed: %s", cause, res.Message))
-		}
-		if wasRunning {
-			if err := p.server.Start(); err != nil {
-				return network.NewResponse(true, fmt.Sprintf("%v; previous model restored but server restart failed: %v", cause, err))
+	}
+	p.LAN_password = encrypted
+	p.LANPassword = password
+	p.server.LANPassword = password
+	if wasRunning {
+		if res := p.Start(); res.IsErr {
+			p.LAN_password = oldEncrypted
+			p.LANPassword = oldPassword
+			p.server.LANPassword = oldPassword
+			if rollbackErr := p.server.Start(); rollbackErr != nil {
+				return network.NewResponse(true, fmt.Sprintf("LAN settings change failed: %v; rollback failed: %v", res.Message, rollbackErr))
 			}
+			return network.NewResponse(true, fmt.Sprintf("error restarting server with LAN settings: %v", res.Message))
 		}
-		return network.NewResponse(true, fmt.Sprintf("%v; previous model and index restored", cause))
 	}
 
-	if res := p.Index(nil); res.IsErr {
-		return rollback(fmt.Errorf("reindex with new model: %s", res.Message))
-	}
-	if wasRunning {
-		if err := p.server.Start(); err != nil {
-			return rollback(fmt.Errorf("restart with new model: %w", err))
-		}
-	}
-	p.Model = newModel
-	p.LastModified = Now()
-	return network.NewResponse(false, "Project model updated successfully")
+	return network.NewResponse(false, "LAN settings updated successfully")
 }
 
 func (p *Project) ModifyPort(newPort int) network.Response {
 	if newPort < network.MinPort || newPort > network.MaxPort {
 		return network.NewResponse(true, fmt.Sprintf("port: must be between %d and %d", network.MinPort, network.MaxPort))
-	}
-	if newPort == p.Port {
+
+	} else if newPort == p.Port {
 		return network.NewResponse(false, "Project port is unchanged")
 	}
+	p.LastModified = Now()
 
 	wasRunning := p.server.IsRunning()
-	oldPort := p.Port
 	if wasRunning {
 		if err := p.server.Stop(); err != nil {
 			return network.NewResponse(true, fmt.Sprintf("error stopping server before port change: %v", err))
@@ -240,14 +184,9 @@ func (p *Project) ModifyPort(newPort int) network.Response {
 	p.Port = newPort
 	if wasRunning {
 		if err := p.server.Start(); err != nil {
-			p.server.Port = oldPort
-			p.Port = oldPort
-			if rollbackErr := p.server.Start(); rollbackErr != nil {
-				return network.NewResponse(true, fmt.Sprintf("port change failed: %v; rollback failed: %v", err, rollbackErr))
-			}
 			return network.NewResponse(true, fmt.Sprintf("error starting server on new port: %v", err))
 		}
 	}
-	p.LastModified = Now()
+
 	return network.NewResponse(false, "Project port updated successfully")
 }

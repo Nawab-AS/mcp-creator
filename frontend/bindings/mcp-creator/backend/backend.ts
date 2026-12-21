@@ -7,6 +7,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as network$0 from "../utils/network/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as projects$0 from "../utils/projects/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -17,7 +20,7 @@ export function CopyToClipboard(text: string): $CancellablePromise<void> {
     return $Call.ByID(1242069767, text);
 }
 
-export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<$models.ActionResponse> {
+export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<network$0.Response> {
     return $Call.ByID(908255776, name, path, model, port, LANPassword).then(($result: any) => {
         return $$createType0($result);
     });
@@ -27,7 +30,7 @@ export function DeleteModel(name: string): $CancellablePromise<void> {
     return $Call.ByID(3386303453, name);
 }
 
-export function DeleteProject(UUID: string): $CancellablePromise<$models.ActionResponse> {
+export function DeleteProject(UUID: string): $CancellablePromise<network$0.Response> {
     return $Call.ByID(2531330229, UUID).then(($result: any) => {
         return $$createType0($result);
     });
@@ -63,7 +66,7 @@ export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {
     });
 }
 
-export function ModifyProject(UUID: string, attribute: string, value: any): $CancellablePromise<$models.ActionResponse> {
+export function ModifyProject(UUID: string, attribute: string, value: any): $CancellablePromise<network$0.Response> {
     return $Call.ByID(3788064578, UUID, attribute, value).then(($result: any) => {
         return $$createType0($result);
     });
@@ -86,7 +89,7 @@ export function Uninstall(): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = $models.ActionResponse.createFrom;
+const $$createType0 = network$0.Response.createFrom;
 const $$createType1 = projects$0.Model.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = $models.ProgressStatusDetails.createFrom;

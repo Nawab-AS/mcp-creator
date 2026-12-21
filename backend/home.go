@@ -2,8 +2,6 @@ package backend
 
 import (
 	"time"
-
-	projectUtils "mcp-creator/utils/projects"
 )
 
 type ProjectSummary struct {
@@ -15,7 +13,7 @@ type ProjectSummary struct {
 	Status       int    `json:"status"`
 	ModelUsed    string `json:"modelUsed"`
 	Port         int    `json:"port"`
-	LANStatus    string `json:"lanStatus"`
+	ExposedToLAN bool   `json:"exposedToLAN"`
 }
 
 func (b *Backend) GetProjects() []ProjectSummary {
@@ -34,17 +32,13 @@ func (b *Backend) GetProjects() []ProjectSummary {
 			Path:         project.Path,
 			Star:         project.Star,
 			LastModified: time.Unix(0, project.LastModified).Format(time.RFC3339),
-			Status:       frontendStatus(project.CurrentStatus()),
+			Status:       frontendStatus(project.Status),
 			ModelUsed:    project.Model,
 			Port:         project.Port,
-			LANStatus:    projectLANStatus(project),
+			ExposedToLAN: project.IsExposedToLAN(),
 		})
 	}
 	return result
-}
-
-func projectLANStatus(project projectUtils.Project) string {
-	return project.LANExposureStatus()
 }
 
 func (b *Backend) CopyToClipboard(text string) {

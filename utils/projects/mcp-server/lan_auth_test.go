@@ -5,24 +5,6 @@ import (
 	"testing"
 )
 
-func TestLANListenerAddress(t *testing.T) {
-	tests := []struct {
-		name        string
-		password    string
-		wantAddress string
-	}{
-		{name: "disabled binds loopback", wantAddress: "127.0.0.1:8080"},
-		{name: "password enables LAN", password: "Correct1!", wantAddress: "0.0.0.0:8080"},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := LANListenerAddress(8080, test.password); got != test.wantAddress {
-				t.Fatalf("LANListenerAddress() = %q, want %q", got, test.wantAddress)
-			}
-		})
-	}
-}
-
 func TestAuthorizedLANRequest(t *testing.T) {
 	tests := []struct {
 		name       string

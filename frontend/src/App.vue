@@ -19,7 +19,7 @@ const pages = {
 
 // const name = ref("Hi S") // Initials: HS
 const page = ref("home")
-const isLinux = System.IsLinux()
+const isLinux = ref(System.IsLinux())
 const appElement = ref<HTMLElement | null>(null)
 
 const updateLinuxZoom = () => {
@@ -32,14 +32,22 @@ const updateLinuxZoom = () => {
     appElement.value.style.setProperty("--app-zoom", String(zoom))
 }
 
-onMounted(() => {
-    if (!isLinux) return
+const syncLinuxLayout = () => {
+    isLinux.value = System.IsLinux()
+    if (isLinux.value) {
+        requestAnimationFrame(updateLinuxZoom)
+    }
+}
 
+onMounted(() => {
+    window.addEventListener("wails:runtime-config-ready", syncLinuxLayout)
+    syncLinuxLayout()
     updateLinuxZoom()
     window.addEventListener("resize", updateLinuxZoom)
 })
 
 onBeforeUnmount(() => {
+    window.removeEventListener("wails:runtime-config-ready", syncLinuxLayout)
     window.removeEventListener("resize", updateLinuxZoom)
 })
 </script>

@@ -4,11 +4,22 @@ import { Events } from '@wailsio/runtime'
 import { CopyToClipboard, GetProjects } from '../../../bindings/mcp-creator/backend/backend'
 import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
 
+// Keep these values aligned with StatusType in utils/projects/mcp-server/status.go.
+const SERVER_STATUS = {
+    UNKNOWN: 0,
+    ONLINE: 1,
+    OFFLINE: 2,
+    INDEXING: 3,
+    ERROR: 4,
+    STARTING: 5,
+    STOPPING: 6,
+} as const
+
 const projects = ref<ProjectSummary[]>([])
 const loading = ref(true)
 const error = ref('')
 
-const runningProjects = computed(() => projects.value.filter(project => project.status === 0 || project.status === undefined))
+const runningProjects = computed(() => projects.value.filter(project => project.status === SERVER_STATUS.ONLINE))
 
 async function refreshProjects() {
     try {
@@ -36,11 +47,22 @@ onMounted(refreshProjects)
 onBeforeUnmount(unsubscribeStatus)
 
 function statusLabel(status?: number) {
-    if (status === 2) return 'Starting'
-    if (status === 3) return 'Stopping'
-    if (status === 1) return 'Offline'
-    if (status === 4) return 'Unknown'
-    return 'Running'
+    switch (status) {
+        case SERVER_STATUS.ONLINE:
+            return 'Online'
+        case SERVER_STATUS.OFFLINE:
+            return 'Offline'
+        case SERVER_STATUS.INDEXING:
+            return 'Indexing'
+        case SERVER_STATUS.ERROR:
+            return 'Error'
+        case SERVER_STATUS.STARTING:
+            return 'Starting'
+        case SERVER_STATUS.STOPPING:
+            return 'Stopping'
+        default:
+            return 'Unknown'
+    }
 }
 </script>
 
@@ -70,11 +92,14 @@ function statusLabel(status?: number) {
                         </div>
                     </div>
                     <div class="server-details">
-                        <span class="running-status" :class="{ offline: project.status === 1 }">
+                        <span class="running-status" :class="{
+                            inactive: project.status === SERVER_STATUS.OFFLINE || project.status === SERVER_STATUS.ERROR,
+                            unknown: project.status === SERVER_STATUS.UNKNOWN
+                        }">
                             <span class="status-dot"></span>{{ statusLabel(project.status) }}
                         </span>
                         <code @click="CopyToClipboard(`http://localhost:${project.port}/mcp`)">Streamable HTTP: http://localhost:{{ project.port }}/mcp</code>
-                        <span v-if="project.lanStatus" class="lan-badge" :class="{ exposed: project.lanStatus === 'Exposed to LAN' }">{{ project.lanStatus }}</span>
+                        <span v-if="project.exposedToLAN" class="lan-badge" >Exposed to LAN</span>
                     </div>
                 </article>
             </template>
@@ -219,14 +244,10 @@ h2 {
     padding: 0.25rem 0.5rem;
     border: 1px solid #735b28;
     border-radius: 4px;
-    background: #332b1c;
+    background: #1f3222;
     color: #f0c66c;
     font-size: 0.75rem;
-}
-
-.lan-badge.exposed {
     border-color: #315f38;
-    background: #1f3222;
     color: #c9ebce;
 }
 
@@ -246,12 +267,20 @@ h2 {
     box-shadow: none;
 }
 
-.running-status.offline {
+.running-status.inactive {
     color: #e58585;
 }
 
-.running-status.offline .status-dot {
+.running-status.inactive .status-dot {
     background-color: #e58585;
+}
+
+.running-status.unknown {
+    color: #bdbdbd;
+}
+
+.running-status.unknown .status-dot {
+    background-color: #777;
 }
 
 code {

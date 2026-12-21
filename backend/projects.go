@@ -7,20 +7,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-type ActionResponse struct {
-	StatusCode int    `json:"statusCode"`
-	Message    string `json:"message"`
+func (b *Backend) CreateProject(name, path, model string, port int, LANPassword string) network.Response {
+	return b.projectManager.CreateProject(name, path, model, port, LANPassword)
 }
 
-func (b *Backend) CreateProject(name, path, model string, port int, LANPassword string) ActionResponse {
-	return responseFrom(b.projectManager.CreateProject(name, path, model, port, LANPassword), 201)
-}
-
-func (b *Backend) ModifyProject(UUID, attribute string, value any) ActionResponse {
+func (b *Backend) ModifyProject(UUID, attribute string, value any) network.Response {
 	if attribute == "modelUsed" {
 		attribute = "model"
 	}
-	return responseFrom(b.projectManager.ModifyProject(UUID, attribute, value), 200)
+	return b.projectManager.ModifyProject(UUID, attribute, value)
 }
 
 func (b *Backend) GetProjectLANPassword(UUID string) string {
@@ -30,8 +25,8 @@ func (b *Backend) GetProjectLANPassword(UUID string) string {
 	return b.projectManager.GetProjectLANPassword(UUID)
 }
 
-func (b *Backend) DeleteProject(UUID string) ActionResponse {
-	return responseFrom(b.projectManager.DeleteProject(UUID), 200)
+func (b *Backend) DeleteProject(UUID string) network.Response {
+	return b.projectManager.DeleteProject(UUID)
 }
 
 func (b *Backend) ReindexProject(UUID string) {
@@ -80,24 +75,6 @@ func (b *Backend) SelectDirDialog(title string) string {
 	return directory
 }
 
-func responseFrom(result network.Response, successCode int) ActionResponse {
-	if result.IsErr {
-		return ActionResponse{StatusCode: 400, Message: result.Message}
-	}
-	return ActionResponse{StatusCode: successCode, Message: result.Message}
-}
-
 func frontendStatus(status mcpServer.StatusType) int {
-	switch status {
-	case mcpServer.Status.Online:
-		return 0
-	case mcpServer.Status.Offline:
-		return 1
-	case mcpServer.Status.Starting:
-		return 2
-	case mcpServer.Status.Stopping:
-		return 3
-	default:
-		return 4
-	}
+	return int(status)
 }

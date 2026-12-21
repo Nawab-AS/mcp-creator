@@ -1,30 +1,57 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
+import { ref, watch } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   open: boolean,
   busy?: boolean,
-  close: (bool?: boolean) => boolean | void | Promise<boolean | void>,
-  // close(<cancelled>) --> should close?
-}>()
+  beforeClose: (canceled: boolean, forceOpen: () => void) => Promise<void> | void,
+  // beforeClose(<cancelled>) --> <force to stay open>?
+}>(), {
+  busy: false,
+})
 
+const FLASH_DURATION = 400
+const BACKDROP_CLOSE_DELAY = 500
 
-const flashDuration = 250
-const forcedOpen = ref(false)
-let flashTimeout: ReturnType<typeof setTimeout> | undefined
+const flash = ref<{
+  forcedOpen: boolean,
+  active: boolean,
+  timeout: ReturnType<typeof setTimeout> | undefined
+}>({
+  forcedOpen: false,
+  active: false,
+  timeout: undefined,
+})
 
-async function close(cancelled?: boolean) {
+const openedAt = ref(props.open ? Date.now() : 0)
+
+watch(() => props.open, (open) => {
+  if (open) {
+    openedAt.value = Date.now()
+    return
+  }
+
+  clearTimeout(flash.value.timeout)
+  flash.value.active = false
+})
+
+function closeFromBackdrop() {
+  if (Date.now() - openedAt.value < BACKDROP_CLOSE_DELAY) return
+  void close(true)
+}
+
+async function close(cancelled: boolean = false) {
   if (props.busy) return
-  const keepOpen = await props.close?.(cancelled) || false
-  if (!keepOpen) return
 
-  clearTimeout(flashTimeout)
-  forcedOpen.value = false
-  await nextTick()
-  forcedOpen.value = true
-  flashTimeout = setTimeout(() => {
-    forcedOpen.value = false
-  }, flashDuration)
+  flash.value.forcedOpen = false
+  await props.beforeClose(cancelled, () => { flash.value.forcedOpen = true })
+  if (!flash.value.forcedOpen) return
+  
+  clearTimeout(flash.value.timeout)
+  flash.value.active = true
+  flash.value.timeout = setTimeout(() => {
+    flash.value.active = false
+  }, FLASH_DURATION)
 
 }
 </script>
@@ -32,10 +59,10 @@ async function close(cancelled?: boolean) {
 <template>
     <Teleport to="#modals">
         <Transition name="fade">
-            <div v-if="props.open" id="modal-bg" @click.self="close()"></div>
+            <div v-if="props.open" id="modal-bg" @click.self="closeFromBackdrop"></div>
         </Transition>
         <Transition name="slide" appear>
-            <div v-if="props.open" id="side-modal" @click.stop :class="{ flash: forcedOpen }">
+            <div v-if="props.open" id="side-modal" @click.stop :class="{ flash: flash.active }">
               <div id="slot">
                 <slot>No slot content</slot>
               </div>
@@ -72,7 +99,7 @@ async function close(cancelled?: boolean) {
     position: fixed;
     top: 0;
     right: 0;
-    width: 18.75rem;
+    width: 25rem;
     height: 100%;
     background-color: var(--surface);
     color: var(--text-primary);
@@ -86,23 +113,35 @@ async function close(cancelled?: boolean) {
 }
 
 #side-modal.flash {
-  animation: warning-flash v-bind(flashDuration + 'ms') ease-in-out;
+  animation: warning-flash v-bind(FLASH_DURATION + 'ms') ease-in-out;
 }
 
 @keyframes warning-flash {
+  /**** flash ****/
   0%, 100% {
     background-color: var(--surface);
     border-color: transparent;
+    transform: translateX(0);
   }
   45%, 65% {
     background-color: var(--danger);
     border-color: #d14343;
+  }
+
+  /**** shake ****/
+  15%, 45%, 75% {
+    transform: translateX(-6px);
+  }
+  30%, 60%, 90% {
+    transform: translateX(6px);
   }
 }
 
 
 #modal-actions {
   flex: 0 0 auto;
+  position: sticky;
+  bottom: 0;
   margin-top: 1rem;
   display: flex;
   gap: 0.5rem;

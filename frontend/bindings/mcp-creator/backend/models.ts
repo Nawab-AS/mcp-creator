@@ -5,31 +5,6 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-export class ActionResponse {
-    "statusCode": number;
-    "message": string;
-
-    /** Creates a new ActionResponse instance. */
-    constructor($$source: Partial<ActionResponse> = {}) {
-        if (!("statusCode" in $$source)) {
-            this["statusCode"] = 0;
-        }
-        if (!("message" in $$source)) {
-            this["message"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ActionResponse instance from a string or object.
-     */
-    static createFrom($$source: any = {}): ActionResponse {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ActionResponse($$parsedSource as Partial<ActionResponse>);
-    }
-}
-
 export class ProgressStatusDetails {
     "label": string;
     "isComplete": boolean;
@@ -68,7 +43,7 @@ export class ProjectSummary {
     "status": number;
     "modelUsed": string;
     "port": number;
-    "lanStatus": string;
+    "exposedToLAN": boolean;
 
     /** Creates a new ProjectSummary instance. */
     constructor($$source: Partial<ProjectSummary> = {}) {
@@ -96,8 +71,8 @@ export class ProjectSummary {
         if (!("port" in $$source)) {
             this["port"] = 0;
         }
-        if (!("lanStatus" in $$source)) {
-            this["lanStatus"] = "";
+        if (!("exposedToLAN" in $$source)) {
+            this["exposedToLAN"] = false;
         }
 
         Object.assign(this, $$source);

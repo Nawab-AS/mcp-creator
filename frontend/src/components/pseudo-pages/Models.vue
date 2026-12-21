@@ -156,7 +156,7 @@ async function modifyModel(name: string) {
         </div>
         <Sections :options="['Available', 'Installed']" v-model="filter"/>
         <p v-if="refreshError" class="model-error" role="alert">{{ refreshError }}</p>
-        <div id="model-list">
+        <div id="model-list" :class="{ empty: visibleModels.length === 0 }">
             <div
                 v-for="m in visibleModels"
                 :key="m.name"
@@ -237,13 +237,18 @@ async function modifyModel(name: string) {
     align-content: start;
 }
 
+#model-list.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .no-models {
-    width: 35.3125rem;
-    font-size: 1.2rem;
+    width: min(100%, 35.3125rem);
     color: #888;
     text-align: center;
     font-size: 1.2rem;
-    margin-top: 7.75rem;
+    margin: 0;
 }
 
 .model-card {

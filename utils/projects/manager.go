@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"math"
 	"mcp-creator/utils/network"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
 	"strings"
@@ -31,16 +30,12 @@ func (pm *ProjectManager) LoadFromDisk() error {
 		return fmt.Errorf("load models: %w", err)
 	}
 
-	for index := range pm.Projects {
-		saved := pm.Projects[index]
+	for i := range pm.Projects {
+		saved := pm.Projects[i]
 		UUID := saved.UUID
 		LANPassword := ""
-		LANIssue := ""
 		if saved.LAN_password != "" {
-			if pm.LANCredentials == nil || !pm.LANCredentials.available() {
-				LANIssue = "master-key-unavailable"
-			} else if decrypted, err := pm.LANCredentials.decrypt(UUID, saved.LAN_password); err != nil || decrypted == "" {
-				LANIssue = "could-not-decrypt"
+			if decrypted, err := pm.LANCredentials.decrypt(UUID, saved.LAN_password); err != nil || decrypted == "" { // TODO: redundancy check
 				log.Printf("project %s LAN password could not be decrypted; binding to loopback: %v", UUID, err)
 			} else {
 				LANPassword = decrypted
@@ -55,8 +50,7 @@ func (pm *ProjectManager) LoadFromDisk() error {
 		}
 		project.Star = saved.Star
 		project.LastModified = saved.LastModified
-		project.LANIssue = LANIssue
-		pm.Projects[index] = *project
+		pm.Projects[i] = *project
 	}
 	return nil
 }
@@ -73,7 +67,7 @@ func (pm *ProjectManager) StartAllProjects() []string {
 
 func (pm *ProjectManager) HasRunningProjects() bool {
 	for i := range pm.Projects {
-		status := pm.Projects[i].CurrentStatus()
+		status := pm.Projects[i].Status
 		if status == mcpServer.Status.Online || status == mcpServer.Status.Starting {
 			return true
 		}
@@ -150,14 +144,15 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int, LANP
 
 	} else if res := pm.isPortAvailable(port); res.IsErr {
 		return res
+
+	} else if err := validateLANPassword(LANPassword); err != nil && LANPassword != "" {
+		return network.NewResponse(true, "LAN password: "+err.Error())
 	}
+
 	encryptedLANPassword := ""
 	if LANPassword != "" {
 		if err := validateLANPassword(LANPassword); err != nil {
 			return network.NewResponse(true, "LAN password: "+err.Error())
-		}
-		if pm.LANCredentials == nil || !pm.LANCredentials.available() {
-			return network.NewResponse(true, "LAN password: master key unavailable")
 		}
 	}
 
@@ -215,24 +210,20 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 	defer mutex.Unlock()
 
 	// get pointer to Project with UUID
-	var projectCandidate *Project
+	var project *Project
 	for i := range pm.Projects {
 		if pm.Projects[i].UUID == UUID {
-			projectCandidate = &pm.Projects[i]
+			project = &pm.Projects[i]
 			break
 		}
 	}
 
-	if projectCandidate == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s`: Project not found", UUID))
+	if project == nil {
+		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
 	}
-	project := projectCandidate
 
 	specifyUUID := func(res network.Response) network.Response {
 		return network.NewResponse(res.IsErr, fmt.Sprintf("Project with UUID `%s`: %s", project.UUID, res.Message))
-	}
-	if attribute == "LANPassword" && requireType[string](value) {
-		return pm.modifyProjectLANPassword(project, value.(string), specifyUUID)
 	}
 
 	success := false
@@ -260,21 +251,12 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 				return specifyUUID(res)
 			}
 			success = true
+		} else if attribute == "LANPassword" {
+			return specifyUUID(pm.modifyProjectLANPassword(project, value.(string)))
 		}
 
-	} else if attribute == "port" {
-		var port int
-		switch number := value.(type) {
-		case int:
-			port = number
-		case float64:
-			if math.IsNaN(number) || math.IsInf(number, 0) || math.Trunc(number) != number || number < float64(network.MinPort) || number > float64(network.MaxPort) {
-				return specifyUUID(network.NewResponse(true, "port: must be an integer within the valid port range"))
-			}
-			port = int(number)
-		default:
-			return specifyUUID(network.NewResponse(true, "port: must be a number"))
-		}
+	} else if requireType[int](value) && attribute == "port" {
+		port := value.(int)
 
 		if port != project.Port {
 			if res := pm.isPortAvailable(port, project.UUID); res.IsErr {
@@ -285,13 +267,14 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 			return specifyUUID(res)
 		}
 		success = true
+
 	} else if requireType[bool](value) && attribute == "star" {
 		project.Star = value.(bool)
 		success = true
 	}
 
 	if success == false {
-		return specifyUUID(network.NewResponse(true, "project attribute not found"))
+		return specifyUUID(network.NewResponse(true, fmt.Sprintf("project attribute `%s` with value type %T not found", attribute, value)))
 	}
 
 	if err := pm.Files.WriteStructToFile(pm.Projects, "projects.json"); err != nil {
@@ -300,35 +283,24 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 	return specifyUUID(network.NewResponse(false, "modified successfully"))
 }
 
-func (pm *ProjectManager) modifyProjectLANPassword(project *Project, password string, specifyUUID func(network.Response) network.Response) network.Response {
+func (pm *ProjectManager) modifyProjectLANPassword(project *Project, password string) network.Response { // TODO: reduncancy check
 	encrypted := ""
 	if password != "" {
 		if err := validateLANPassword(password); err != nil {
-			return specifyUUID(network.NewResponse(true, "LAN password: "+err.Error()))
-		}
-		if pm.LANCredentials == nil || !pm.LANCredentials.available() {
-			return specifyUUID(network.NewResponse(true, "LAN password: master key unavailable"))
+			return network.NewResponse(true, fmt.Sprintf("LAN password: %s", err.Error()))
 		}
 		var err error
 		encrypted, err = pm.LANCredentials.encrypt(project.UUID, password)
 		if err != nil {
-			return specifyUUID(network.NewResponse(true, "LAN password: master key unavailable"))
+			return network.NewResponse(true, "master key unavailable")
 		}
 	}
 
-	oldEncrypted, oldPassword := project.LAN_password, project.LANPassword
 	if res := project.ModifyLANPassword(encrypted, password); res.IsErr {
-		return specifyUUID(res)
+		return res
 	}
-	if err := pm.Files.WriteStructToFile(pm.Projects, "projects.json"); err != nil {
-		rollback := project.ModifyLANPassword(oldEncrypted, oldPassword)
-		message := fmt.Sprintf("error saving LAN settings: %v", err)
-		if rollback.IsErr {
-			message += "; " + rollback.Message
-		}
-		return specifyUUID(network.NewResponse(true, message))
-	}
-	return specifyUUID(network.NewResponse(false, "LAN settings updated successfully"))
+
+	return network.NewResponse(false, "LAN settings updated successfully")
 }
 
 func (pm *ProjectManager) GetProjectLANPassword(UUID string) string {
@@ -347,18 +319,17 @@ func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
 	defer mutex.Unlock()
 
 	// get pointer to Project with UUID
-	var projectCandidate *Project
+	var project *Project
 	for i := range pm.Projects {
 		if pm.Projects[i].UUID == UUID {
-			projectCandidate = &pm.Projects[i]
+			project = &pm.Projects[i]
 			break
 		}
 	}
 
-	if projectCandidate == nil {
+	if project == nil {
 		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
 	}
-	project := projectCandidate
 	projectName := project.Name
 
 	if res := project.Delete(); res.IsErr {

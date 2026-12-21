@@ -47,6 +47,11 @@ tasks:
       GOOS: '{{.GOOS}}'
       GOARCH: '{{.TEST_ARCH}}'
       CGO_ENABLED: 1
+  
+  generate-bindings:
+    summary: Shorthand to generate Go bindings
+    cmds:
+      - wails3 generate bindings -ts
 
   dev:
     summary: Runs the application in development mode
