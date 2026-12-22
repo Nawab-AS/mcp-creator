@@ -54,7 +54,6 @@ onBeforeUnmount(() => {
 
 <template>
     <div id="app" ref="appElement" :class="{ 'linux-layout': isLinux }">
-        <div id="modals"></div>
         <div id="sidebar">
             <div id="greeting">
                 <!-- <Initials :Initials="name.split(' ').map(s => s[0]).join('')" /> -->
@@ -84,10 +83,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-#modals {
-    display: contents;
-}
-
 #sidebar {
     box-sizing: border-box;
     position: relative;
