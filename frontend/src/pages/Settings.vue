@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { OpenStorageDir, Uninstall } from '../../../bindings/mcp-creator/backend/backend'
+import { OpenStorageDir, Uninstall } from '../../bindings/mcp-creator/backend/backend'
 
 </script>
 

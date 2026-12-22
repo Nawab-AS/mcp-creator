@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Events } from '@wailsio/runtime'
-import { CopyToClipboard, GetProjects } from '../../../bindings/mcp-creator/backend/backend'
-import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
+import { CopyToClipboard, GetProjects } from '../../bindings/mcp-creator/backend/backend'
+import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models'
 
 // Keep these values aligned with StatusType in utils/projects/mcp-server/status.go.
 const SERVER_STATUS = {

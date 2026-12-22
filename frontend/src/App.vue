@@ -1,55 +1,30 @@
 <script lang="ts" setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
-import { System } from "@wailsio/runtime";
-// import Initials from "./components/Initials.vue";
-import Home from "./components/pseudo-pages/Home.vue";
-import Settings from "./components/pseudo-pages/Settings.vue";
-import Projects from "./components/pseudo-pages/Projects.vue";
-import Models from "./components/pseudo-pages/Models.vue";
-import Prebuilt from "./components/pseudo-pages/Prebuilt.vue";
-import ProgressUpdates from "./components/ProgressUpdates.vue";
-import ExitWarning from "./components/exitWarning.vue";
+import { ref, type Component } from "vue";
+import { useLinuxVirtualScaling } from "./assets/linuxVirtualScaling";
+import { ProgressUpdates, ExitWarning, Initials } from "./components";
+
+import Home from "./pages/Home.vue";
+import Projects from "./pages/Projects.vue";
+import Models from "./pages/Models.vue";
+// import Prebuilt from "./pages/Prebuilt.vue";
+import Settings from "./pages/Settings.vue";
+
+
 
 const pages = {
+    "settings": Settings,
     "home": Home,
     "projects": Projects,
     "models": Models,
     // "prebuilt": Prebuilt // TODO
-}
+} satisfies Record<string, Component>
 
 // const name = ref("Hi S") // Initials: HS
-const page = ref("home")
-const isLinux = ref(System.IsLinux())
+const page = ref<keyof typeof pages>("home")
+
+// linux virtual scaling
 const appElement = ref<HTMLElement | null>(null)
-
-const updateLinuxZoom = () => {
-    if (!appElement.value) return
-
-    const zoom = Math.min(
-        window.innerWidth / appElement.value.offsetWidth,
-        window.innerHeight / appElement.value.offsetHeight,
-    )
-    appElement.value.style.setProperty("--app-zoom", String(zoom))
-}
-
-const syncLinuxLayout = () => {
-    isLinux.value = System.IsLinux()
-    if (isLinux.value) {
-        requestAnimationFrame(updateLinuxZoom)
-    }
-}
-
-onMounted(() => {
-    window.addEventListener("wails:runtime-config-ready", syncLinuxLayout)
-    syncLinuxLayout()
-    updateLinuxZoom()
-    window.addEventListener("resize", updateLinuxZoom)
-})
-
-onBeforeUnmount(() => {
-    window.removeEventListener("wails:runtime-config-ready", syncLinuxLayout)
-    window.removeEventListener("resize", updateLinuxZoom)
-})
+const { isLinux } = useLinuxVirtualScaling(appElement)
 </script>
 
 <template>
@@ -63,21 +38,19 @@ onBeforeUnmount(() => {
             <hr>
             <div id="data">
                 <ul id="menu">
-                    <li v-for="(_, itemName) in pages" :key="itemName" @click="page = itemName"
-                        :class="{ active: page === itemName }">
-                        <p>{{ itemName.charAt(0).toUpperCase() + itemName.slice(1) }}</p>
-                    </li>
+                    <template v-for="(_, itemName) in pages" :key="itemName">
+                        <li v-if="itemName !== 'settings'" @click="page = itemName"
+                            :class="{ active: page === itemName }">
+                            <p>{{ itemName.charAt(0).toUpperCase() + itemName.slice(1) }}</p>
+                        </li>
+                    </template>
                 </ul>
                 <ProgressUpdates />
                 <ExitWarning />
             </div>
         </div>
         <div id="content">
-            <Home v-if="page === 'home'" />
-            <Projects v-if="page === 'projects'" />
-            <Models v-if="page === 'models'" />
-            <Prebuilt v-if="page === 'prebuilt'" />
-            <Settings v-if="page === 'settings'" />
+            <component :is="pages[page]"/>
         </div>
     </div>
 </template>

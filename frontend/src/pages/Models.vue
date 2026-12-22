@@ -2,12 +2,12 @@
 import { Events } from "@wailsio/runtime";
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import Sections from '../Selector.vue'
+import { Selector } from '../components'
 
-// backend imports
-import { DeleteModel, DownloadModel, GetModels, GetProjects } from '../../../bindings/mcp-creator/backend/backend'
-import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
-import type { Model } from '../../../bindings/mcp-creator/utils/projects/models'
+// backend importss
+import { DeleteModel, DownloadModel, GetModels, GetProjects } from '../../bindings/mcp-creator/backend/backend.js'
+import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models.js'
+import type { Model } from '../../bindings/mcp-creator/utils/projects/models.js'
 
 type ModelState = "Downloading" | "Deleting" | "Available" | "Installed"
 type ModelFilter = "Available" | "Installed"
@@ -154,7 +154,7 @@ async function modifyModel(name: string) {
                 <button>Import</button>
             </span> -->
         </div>
-        <Sections :options="['Available', 'Installed']" v-model="filter"/>
+        <Selector :options="['Available', 'Installed']" v-model="filter"/>
         <p v-if="refreshError" class="model-error" role="alert">{{ refreshError }}</p>
         <div id="model-list" :class="{ empty: visibleModels.length === 0 }">
             <div

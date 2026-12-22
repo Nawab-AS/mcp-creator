@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, onBeforeUnmount, onMounted, toRaw, watch } from 'vue'
-import SideModal from '../sideModal.vue'
+import { SideModal } from '../components'
 
 import { Events } from '@wailsio/runtime'
-import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjectLANPassword, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../../bindings/mcp-creator/backend/backend'
-import type { ProjectSummary } from '../../../bindings/mcp-creator/backend/models'
+import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjectLANPassword, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../bindings/mcp-creator/backend/backend.js'
+import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models.js'
 
 const projects = ref<ProjectSummary[]>([])
 const models = ref<string[]>([])
@@ -285,7 +285,7 @@ async function ReindexProject(projectID: string) { // TODO: review
             <thead>
                 <tr id="table-header">
                     <th class="padding"></th>
-                    <th><img src="../../assets/images/star.svg" alt="starred" class="star"></th>
+                    <th><img src="../assets/images/star.svg" alt="starred" class="star"></th>
                     <th>Name</th>
                     <th>Modified</th>
                     <th>Model</th>
@@ -296,7 +296,7 @@ async function ReindexProject(projectID: string) { // TODO: review
                 <tr v-for="project in projects" :key="project.id">
                     <td class="padding"></td>
                     <td @click="toggleStar(project.id)">
-                        <img src="../../assets/images/star.svg" alt="starred" 
+                        <img src="../assets/images/star.svg" alt="starred" 
                             :class="{ 'unstarred': !project.star, 'star': true }">
                     </td>
                     <td class="project-name">
@@ -306,7 +306,7 @@ async function ReindexProject(projectID: string) { // TODO: review
                     <td>{{ friendlyDate(project.lastModified) }}</td>
                     <td>{{ project.modelUsed }}</td>
                     <td @click="openSettingsModal('Modify', project.id)">
-                        <img src="../../assets/images/options.svg" alt="options" class="options">
+                        <img src="../assets/images/options.svg" alt="options" class="options">
                     </td>
                 </tr>
             </tbody>
