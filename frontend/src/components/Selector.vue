@@ -1,9 +1,7 @@
-<!-- /components/Selector.vue -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
 
-// consts (TODO: move to props)
 const leftIndent = 1.25;
 const barWidth = 6.25;
 const colors = {
