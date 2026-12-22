@@ -85,12 +85,6 @@ git clone https://github.com/Nawab-AS/mcp-creator.git
 cd mcp-creator
 ```
 
-#### Install the Wails CLI if you do not already have it:
-
-```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
-```
-
 #### Start the desktop app with hot reload:
 
 ```bash

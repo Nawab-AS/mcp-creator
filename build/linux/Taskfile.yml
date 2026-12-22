@@ -112,3 +112,8 @@ tasks:
           DEV: "true"
     cmds:
       - '{{.BIN_DIR}}/{{.APP_NAME}}'
+
+  run:dev:
+    summary: Runs the existing Linux development build
+    cmds:
+      - '{{.BIN_DIR}}/{{.APP_NAME}}'

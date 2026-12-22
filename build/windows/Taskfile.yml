@@ -107,3 +107,8 @@ tasks:
           CGO_ENABLED: '{{.CGO_ENABLED | default "1"}}'
     cmds:
       - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'
+
+  run:dev:
+    summary: Runs the existing Windows development build
+    cmds:
+      - '{{.BIN_DIR}}/{{.APP_NAME}}.exe'

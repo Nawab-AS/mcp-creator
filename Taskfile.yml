@@ -27,6 +27,11 @@ tasks:
     cmds:
       - task: "{{.GOOS}}:run"
 
+  dev:run:
+    summary: Runs the application built by Wails dev
+    cmds:
+      - task: "{{.GOOS}}:run:dev"
+
   test:
     summary: Runs Go tests with tokenizer linker flags; pass arguments as GO_TEST_ARGS
     deps:
