@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+env:
+  CGO_ENABLED: "1"
+  GO_VERSION: "1.27"
+  NODE_VERSION: "22.22.3"
+  WAILS_VERSION: "v3.1.0"
+
+jobs:
+  test-and-build:
+    name: Test and build (Linux amd64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libgtk-4-dev libwebkitgtk-6.0-dev libsqlite3-dev
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Run tests
+        run: wails3 task test
+
+      - name: Build application
+        run: wails3 task build
