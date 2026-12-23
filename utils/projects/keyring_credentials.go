@@ -43,6 +43,12 @@ func NewLANCredentialManager() (*CredentialManager, error) {
 		return nil, fmt.Errorf("read master key: %w", err)
 	}
 
+	return newLANCredentialManager(encodedKey)
+}
+
+// newLANCredentialManager builds a manager from a base64-encoded master key,
+// separating cipher construction from OS keyring access.
+func newLANCredentialManager(encodedKey string) (*CredentialManager, error) {
 	key, err := base64.RawStdEncoding.DecodeString(encodedKey)
 	if err != nil || len(key) != 32 {
 		return nil, fmt.Errorf("decode master key: %w", err)
