@@ -1,12 +1,18 @@
 package projects
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"strings"
 	"testing"
 )
 
 func TestLANCredentialManagerEncryptsWithProjectBoundAuthentication(t *testing.T) {
-	manager, err := NewLANCredentialManager()
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatalf("generate test master key: %v", err)
+	}
+	manager, err := newLANCredentialManager(base64.RawStdEncoding.EncodeToString(key))
 	if err != nil {
 		t.Fatalf("create credential manager: %v", err)
 	}

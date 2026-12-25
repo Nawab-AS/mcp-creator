@@ -31,23 +31,23 @@ Select the model you downloaded and the folder you intend to share in the MCP se
 > URL: Click the URL displayed under your project in the home page to copy it. Or just type it out manually
 
 
-## Settings page
+### Settings page
 If you click the gear icon, you will reach the settings page. Currently it only has 2 big buttons
 1) "Open Storage Directory" --> opens the directory containing all stored files if you like to poke around
 2) "Uninstall" --> deletes all saved data from disk and exits. Irreversible.
 
 ## Screenshots
 
-### Home Page
+#### Home Page
 ![Home-page.png](./screenshots/Home-page.png)
 
-### Projects Page
+#### Projects Page
 ![Projects-page.png](./screenshots/Projects-page.png)
 
-### Downloading Models
+#### Downloading Models
 ![Downloading-models.png](./screenshots/Downloading-models.png)
 
-### Creating Projects
+#### Creating Projects
 ![Creating-projects.png](./screenshots/Creating-projects.png)
 
 
@@ -57,55 +57,44 @@ If you click the gear icon, you will reach the settings page. Currently it only 
   - Vite (Vue plugin. Frontend)
 
 
-## Development Dependencies
+## Local Development
+
+### Dependencies
 
 To develop the project locally, install:
 
 - [Go](https://go.dev/dl/) 1.27 or newer
 - [Node.js](https://nodejs.org/en/download) 22 or newer
-- [Wails v3](https://wails.io/docs/gettingstarted/installation)
+- [Wails CLI](https://wails.io/quick-start/installation/#quick-install-5-minutes) v3.1 or later
 - [Git](https://git-scm.com/downloads)
 
-Windows x64, macOS Apple Silicon (macOS 15+), and Linux x86_64/ARM64 are supported. Linux ONNX Runtime wheels require glibc 2.28 or newer. Linux development builds also require the native GTK and WebKit development packages:
+Windows x64, macOS 15+, and Linux x86_64/ARM64 are supported. Linux ONNX Runtime wheels require glibc 2.28 or newer. Linux development also require the native GTK and WebKit development packages:
 
 ```bash
 # debian
-sudo apt-get install gcc libgtk-3-dev libwebkit2gtk-4.0-dev libsqlite3-dev
+sudo apt-get install gcc libgtk-4-dev libwebkitgtk-6.0-dev libsqlite3-dev
 
 # fedora
-sudo dnf install gcc gtk3-devel webkit2gtk4.1-devel sqlite-devel
+sudo dnf install gcc gtk4-devel webkitgtk6.0-devel sqlite-devel
 ```
 
-## Local Development
-
-#### Clone the repo:
+### Development Setup
 
 ```bash
 git clone https://github.com/Nawab-AS/mcp-creator.git
 cd mcp-creator
 ```
-
-#### Start the desktop app with hot reload:
-
-```bash
-wails3 task dev
-```
-
-#### To build or run the application for the current desktop platform:
+Assuming you have all the dependencies installed, you are immediately given the following high-level commands:
 
 ```bash
-wails3 task build
-wails3 task run
+wails3 dev         # starts the app with hot reload for both frontend and backend (although backend reload is a bit slower)
+wails3 build       # builds the app for the current platform
+wails3 task run    # runs the built app for the current platform
+wails3 task test   # runs all golang tests for the project
+wails3 package     # builds and packages the app for distribution (only really used for github releases)
 ```
 
-The build process installs frontend dependencies, regenerates Wails bindings, builds the Vue frontend, and compiles the Go desktop application. 
-
-#### For a frontend-only build:
-
-```bash
-npm --prefix frontend run build
-```
-
+These commands manage the entire build process for you. including frontend and runtime dependencies, Wails bindings, and the Vue frontend compilation.
 
 
 ## AI disclosure
