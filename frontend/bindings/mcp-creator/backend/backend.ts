@@ -50,19 +50,23 @@ export function GetModels(): $CancellablePromise<projects$0.Model[]> {
     });
 }
 
-export function GetProgressStatusDetails(status: number): $CancellablePromise<$models.ProgressStatusDetails> {
-    return $Call.ByID(1824369638, status).then(($result: any) => {
-        return $$createType3($result);
-    });
-}
-
 export function GetProjectLANPassword(UUID: string): $CancellablePromise<string> {
     return $Call.ByID(4198676036, UUID);
 }
 
 export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {
     return $Call.ByID(220763407).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType4($result);
+    });
+}
+
+/**
+ * HoistProgressUpdates is a dummy function to make `ProgressUpdate`
+ * exported to frontend bindings
+ */
+export function HoistProgressUpdates(): $CancellablePromise<$models.ProgressUpdate[]> {
+    return $Call.ByID(4124027289).then(($result: any) => {
+        return $$createType6($result);
     });
 }
 
@@ -92,6 +96,7 @@ export function Uninstall(): $CancellablePromise<void> {
 const $$createType0 = network$0.Response.createFrom;
 const $$createType1 = projects$0.Model.createFrom;
 const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $models.ProgressStatusDetails.createFrom;
-const $$createType4 = $models.ProjectSummary.createFrom;
-const $$createType5 = $Create.Array($$createType4);
+const $$createType3 = $models.ProjectSummary.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $models.ProgressUpdate.createFrom;
+const $$createType6 = $Create.Array($$createType5);

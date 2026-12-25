@@ -7,6 +7,6 @@ export {
 };
 
 export {
-    ProgressStatusDetails,
+    ProgressUpdate,
     ProjectSummary
 } from "./models.js";

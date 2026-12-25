@@ -1,77 +1,37 @@
 <script setup lang="ts">
 import { Events } from "@wailsio/runtime"
-import { onBeforeUnmount, ref } from "vue"
-import { GetProgressStatusDetails } from "../../bindings/mcp-creator/backend/backend"
-import type { ProgressStatusDetails } from "../../bindings/mcp-creator/backend/models"
+import { onBeforeUnmount } from "vue"
+import type { SyncedSettings, ProgressUpdate } from "../pages/SyncedSettings.ts"
 
-type Update = {
-    uuid: string
-    name: string
-    message: string
-    status: number
-    progress: number
-    statusDetails?: ProgressStatusDetails
-}
+const syncedSettings = defineModel<SyncedSettings>('syncedSettings', { required: true })
+let updates = syncedSettings.value.updates // shorthand pointer access
 
-const updates = ref<Update[]>([])
+// list of timeouts to remove completed/errored updates after a delay
 const removalTimers = new Map<string, ReturnType<typeof setTimeout>>()
-const statusDetailsCache = new Map<number, Promise<ProgressStatusDetails>>()
 
-const getStatusDetails = (status: number) => {
-    let details = statusDetailsCache.get(status)
-    if (!details) {
-        details = GetProgressStatusDetails(status)
-        statusDetailsCache.set(status, details)
-    }
-    return details
-}
-
-const scheduleRemoval = (update: Update) => {
+function scheduleRemoval(update: ProgressUpdate) {
     const existingTimer = removalTimers.get(update.uuid)
     if (existingTimer) {
         clearTimeout(existingTimer)
         removalTimers.delete(update.uuid)
     }
-    const details = update.statusDetails
-    if (!details?.isComplete && !details?.isError) return
+    if (!update.isComplete && !update.isError) return
 
     const timer = setTimeout(() => {
-        updates.value = updates.value.filter(item => item.uuid !== update.uuid)
+        updates.delete(update.uuid)
         removalTimers.delete(update.uuid)
-    }, details.isComplete ? 2000 : 4000)
+    }, update.isComplete ? 2000 : 4000)
     removalTimers.set(update.uuid, timer)
 }
 
-const resolveStatusDetails = (update: Update) => {
-    getStatusDetails(update.status).then(details => {
-        const index = updates.value.findIndex(item => item.uuid === update.uuid)
-        if (index === -1 || updates.value[index].status !== update.status) return
-        const resolvedUpdate = { ...updates.value[index], statusDetails: details }
-        updates.value[index] = resolvedUpdate
-        scheduleRemoval(resolvedUpdate)
-    })
-}
 
+// event listener for progress updates from backend
 const unsubscribe = Events.On("progress-update", event => {
-    const payload = event.data as unknown
-    const update = (Array.isArray(payload) ? payload[0] : payload) as Update
-    if (!update || typeof update.uuid !== "string" || typeof update.status !== "number") return
-    const index = updates.value.findIndex(item => item.uuid === update.uuid)
-    const previousUpdate = index === -1 ? undefined : updates.value[index]
-    const normalizedUpdate: Update = {
-        ...update,
-        progress: Number.isFinite(update.progress) ? Math.min(1, Math.max(0, update.progress)) : 0,
-        statusDetails: previousUpdate?.status === update.status ? previousUpdate.statusDetails : undefined,
-    }
+    const update = (Array.isArray(event.data) ? event.data[0] : event.data) as ProgressUpdate
+    update.progress = Math.min(Math.max(update.progress, 0), 1) // clamp progress to [0, 1]
+    updates.set(update.uuid, update)
 
-    if (index === -1) {
-        updates.value.push(normalizedUpdate)
-    } else {
-        updates.value[index] = normalizedUpdate
-    }
-
-    if (normalizedUpdate.statusDetails) scheduleRemoval(normalizedUpdate)
-    else resolveStatusDetails(normalizedUpdate)
+    if (update.isComplete || update.isError) scheduleRemoval(update)
 })
 
 onBeforeUnmount(() => {
@@ -82,19 +42,26 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <section id="progress-updates" aria-live="polite" aria-label="Model activity">
+    <section class="progress-updates">
         <TransitionGroup name="progress-update" tag="div" class="updates-list">
-            <article v-for="update in updates" :key="update.uuid" class="progress-update" :class="{ complete: update.statusDetails?.isComplete, error: update.statusDetails?.isError }">
-                <div class="update-header">
+            <article v-for="[uuid, update] in updates" :key="uuid" class="update" :class="{ complete: update.isComplete, error: update.isError }">
+                <div class="header">
                     <p>
-                        <span class="update-status">{{ update.statusDetails?.label ?? "Working" }}</span>
-                        <span class="model-name">{{ update.name }}</span>
-                        <span v-if="update.message" class="update-message" :class="{ 'error-message': update.statusDetails?.isError }" :title="update.message">{{ update.message }}</span>
+                        <span class="status" aria-live="polite">{{ update.statusLabel }}</span>
+                        <span class="name">{{ update.name }}</span>
+                        <span class="message" :title="update.message" aria-live="polite">{{ update.message }}</span>
                     </p>
-                    <span class="progress-value">{{ Math.round(update.progress * 100) }}%</span>
+                    <span class="percent">{{ Math.round(update.progress * 100) }}%</span>
                 </div>
-                <div class="progress-bar" :aria-label="`${update.name}: ${Math.round(update.progress * 100)}%`">
-                    <div class="progress" :style="{ width: (update.progress * 100) + '%' }"></div>
+                <div
+                    class="progress-bar"
+                    role="progressbar"
+                    :aria-label="`${update.name}: ${Math.round(update.progress * 100)}%`"
+                    :aria-valuenow="Math.round(update.progress * 100)"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
+                    <div class="progress-bar-line" :style="{ transform: `scaleX(${update.progress})` }"></div>
                 </div>
             </article>
         </TransitionGroup>
@@ -102,7 +69,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-#progress-updates {
+/**** Auto-Scrolling update list ****/
+.progress-updates {
     width: 100%;
     min-height: 0;
     flex: 0 1 auto;
@@ -119,29 +87,21 @@ onBeforeUnmount(() => {
     gap: 0.625rem;
 }
 
-.progress-update {
+
+/**** The actual progress update ****/
+.update {
     width: 100%;
     min-width: 0;
+    box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-surface);
     padding: 0.5rem;
     background-color: var(--surface);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+
 }
 
-.progress-update-enter-active,
-.progress-update-leave-active,
-.progress-update-move {
-    transition: opacity 0.22s ease, transform 0.22s ease;
-}
-
-.progress-update-enter-from,
-.progress-update-leave-to {
-    opacity: 0;
-    transform: translateY(-0.375rem);
-}
-
-.update-header {
+.header {
     display: flex;
     align-items: start;
     justify-content: space-between;
@@ -149,7 +109,7 @@ onBeforeUnmount(() => {
     margin-bottom: 0.4375rem;
 }
 
-.update-header p {
+.header p {
     margin: 0;
     min-width: 0;
     font-size: 0.75rem;
@@ -157,23 +117,14 @@ onBeforeUnmount(() => {
     text-align: left;
 }
 
-.update-status {
+.status {
     display: block;
     color: #8ebeff;
     font-size: 0.7rem;
     font-weight: 600;
 }
 
-.complete .update-status {
-    color: #83c992;
-}
-
-.error .update-status,
-.error-message {
-    color: #e58585;
-}
-
-.model-name {
+.name {
     display: block;
     overflow: hidden;
     color: var(--text-primary);
@@ -181,7 +132,16 @@ onBeforeUnmount(() => {
     white-space: nowrap;
 }
 
-.progress-value {
+.message {
+    display: block;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 0.7rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.percent {
     flex: 0 0 auto;
     padding-top: 0.125rem;
     color: #8ebeff;
@@ -195,29 +155,48 @@ onBeforeUnmount(() => {
     background-color: #3c3c3c;
     border-radius: 3px;
     overflow: hidden;
+
+    .progress-bar-line {
+        height: 100%;
+        transform-origin: left;
+        border-radius: inherit;
+        background-color: var(--accent);
+        transition: transform 0.2s ease;
+    }
 }
 
-.progress {
-    height: 100%;
-    border-radius: inherit;
-    background-color: var(--accent);
-    transition: width 0.2s ease;
+
+.complete {
+    .status {
+        color: #83c992;
+    }
+    
+    .progress-bar-line {
+        background-color: var(--success);
+    }
 }
 
-.complete .progress {
-    background-color: var(--success);
+.error {
+    .status, .message {
+        color: #e58585;
+    }
+    
+    .progress-bar-line {
+        background-color: #d65555;
+    }
 }
 
-.error .progress {
-    background-color: #d65555;
+
+/* Animation for progress updates */
+.progress-update-enter-active,
+.progress-update-leave-active,
+.progress-update-move {
+    transition: opacity 0.22s ease, transform 0.22s ease;
 }
 
-.update-message {
-    display: block;
-    overflow: hidden;
-    color: var(--text-secondary);
-    font-size: 0.7rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.progress-update-enter-from,
+.progress-update-leave-to {
+    opacity: 0;
+    transform: translateY(-0.375rem);
 }
 </style>

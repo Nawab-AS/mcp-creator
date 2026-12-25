@@ -5,7 +5,7 @@ import { CopyToClipboard, GetProjects } from '../../bindings/mcp-creator/backend
 import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models'
 
 // Keep these values aligned with StatusType in utils/projects/mcp-server/status.go.
-const SERVER_STATUS = {
+const SERVER_STATUS = { // TODO: remove
     UNKNOWN: 0,
     ONLINE: 1,
     OFFLINE: 2,
@@ -46,7 +46,7 @@ const unsubscribeStatus = Events.On('project-status', event => {
 onMounted(refreshProjects)
 onBeforeUnmount(unsubscribeStatus)
 
-function statusLabel(status?: number) {
+function statusLabel(status?: number) { // TODO: remove
     switch (status) {
         case SERVER_STATUS.ONLINE:
             return 'Online'

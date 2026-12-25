@@ -5,15 +5,35 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
-export class ProgressStatusDetails {
-    "label": string;
+export class ProgressUpdate {
+    "uuid": string;
+    "name": string;
+    "message": string;
+    "progress": number;
+    "status": number;
+    "statusLabel": string;
     "isComplete": boolean;
     "isError": boolean;
 
-    /** Creates a new ProgressStatusDetails instance. */
-    constructor($$source: Partial<ProgressStatusDetails> = {}) {
-        if (!("label" in $$source)) {
-            this["label"] = "";
+    /** Creates a new ProgressUpdate instance. */
+    constructor($$source: Partial<ProgressUpdate> = {}) {
+        if (!("uuid" in $$source)) {
+            this["uuid"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+        if (!("progress" in $$source)) {
+            this["progress"] = 0;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = 0;
+        }
+        if (!("statusLabel" in $$source)) {
+            this["statusLabel"] = "";
         }
         if (!("isComplete" in $$source)) {
             this["isComplete"] = false;
@@ -26,11 +46,11 @@ export class ProgressStatusDetails {
     }
 
     /**
-     * Creates a new ProgressStatusDetails instance from a string or object.
+     * Creates a new ProgressUpdate instance from a string or object.
      */
-    static createFrom($$source: any = {}): ProgressStatusDetails {
+    static createFrom($$source: any = {}): ProgressUpdate {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ProgressStatusDetails($$parsedSource as Partial<ProgressStatusDetails>);
+        return new ProgressUpdate($$parsedSource as Partial<ProgressUpdate>);
     }
 }
 

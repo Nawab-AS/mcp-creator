@@ -3,6 +3,8 @@ package backend
 import (
 	"sync"
 	"uuid"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // ProjectStatus enum
@@ -29,22 +31,24 @@ var ProgressStatus = progressStatusGroup{
 	Error:    _progressStatusError,
 }
 
-type ProgressStatusDetails struct {
-	Label      string `json:"label"`
-	IsComplete bool   `json:"isComplete"`
-	IsError    bool   `json:"isError"`
+type ProgressUpdate struct {
+	UUID        string  `json:"uuid"`
+	Name        string  `json:"name"`
+	Message     string  `json:"message"`
+	Progress    float32 `json:"progress"`
+	Status      int     `json:"status"`
+	StatusLabel string  `json:"statusLabel"`
+	IsComplete  bool    `json:"isComplete"`
+	IsError     bool    `json:"isError"`
+
+	events *application.EventManager `json:"-"`
+	mu     *sync.Mutex               `json:"-"`
 }
 
-// the actual progress update struct
-type ProgressUpdate struct {
-	UUID     string  `json:"uuid"`
-	Name     string  `json:"name"`
-	Message  string  `json:"message,omitempty"`
-	Progress float32 `json:"progress"`
-	Status   int     `json:"status"`
-
-	emit func(string, ...any) bool `json:"-"`
-	mu   *sync.Mutex               `json:"-"`
+// HoistProgressUpdates is a dummy function to make `ProgressUpdate`
+// exported to frontend bindings
+func (b *Backend) HoistProgressUpdates() []ProgressUpdate {
+	return nil
 }
 
 func (b *Backend) createProgressUpdate(name, message string) ProgressUpdate {
@@ -53,61 +57,40 @@ func (b *Backend) createProgressUpdate(name, message string) ProgressUpdate {
 		Name:     name,
 		Message:  message,
 		Progress: 0,
-		Status:   statusNumber(ProgressStatus.Start),
-		emit:     b.app.Event.Emit,
-		mu:       &sync.Mutex{},
+
+		events: b.app.Event, // passes down the emit function
+		mu:     &sync.Mutex{},
 	}
+	p.setStatus(int(ProgressStatus.Start))
 
 	return p
 }
 
-func (b *Backend) GetProgressStatusDetails(status int) ProgressStatusDetails {
-	switch status {
-	case statusNumber(ProgressStatus.Start):
-		return ProgressStatusDetails{Label: statusLabel(ProgressStatus.Start)}
-	case statusNumber(ProgressStatus.Progress):
-		return ProgressStatusDetails{Label: statusLabel(ProgressStatus.Progress)}
-	case statusNumber(ProgressStatus.Complete):
-		return ProgressStatusDetails{Label: statusLabel(ProgressStatus.Complete), IsComplete: true}
-	case statusNumber(ProgressStatus.Error):
-		return ProgressStatusDetails{Label: statusLabel(ProgressStatus.Error), IsError: true}
-	default:
-		return ProgressStatusDetails{Label: statusLabel(progressStatusType(status))}
-	}
+var statusLabels = map[int]string{
+	int(ProgressStatus.Start):    "Starting",
+	int(ProgressStatus.Progress): "In progress",
+	int(ProgressStatus.Complete): "Complete",
+	int(ProgressStatus.Error):    "Failed",
 }
 
-func statusNumber(status progressStatusType) int {
-	return int(status)
-}
-
-func statusLabel(status progressStatusType) string {
-	switch status {
-	case _progressStatusStart:
-		return "Starting"
-	case _progressStatusProgress:
-		return "In progress"
-	case _progressStatusComplete:
-		return "Complete"
-	case _progressStatusError:
-		return "Failed"
-	default:
-		return "Working"
+func (p *ProgressUpdate) setStatus(status int) {
+	label, exists := statusLabels[status]
+	if !exists {
+		label = "Unknown"
 	}
+	p.IsComplete = status == int(ProgressStatus.Complete)
+	p.IsError = status == int(ProgressStatus.Error)
+
+	p.Status = int(status)
+	p.StatusLabel = label
 }
 
 func (p *ProgressUpdate) update(status progressStatusType, message string, progress float32) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	p.Status = statusNumber(status)
+	p.setStatus(int(status))
 	p.Message = message
 	p.Progress = progress
-	snapshot := ProgressUpdate{
-		UUID:     p.UUID,
-		Name:     p.Name,
-		Message:  p.Message,
-		Progress: p.Progress,
-		Status:   p.Status,
-	}
-	p.emit("progress-update", snapshot)
+	p.events.Emit("progress-update", p)
 }

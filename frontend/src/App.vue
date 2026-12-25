@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, type Component } from "vue";
 import { useLinuxVirtualScaling } from "./assets/linuxVirtualScaling";
+import type { SyncedSettings, ProgressUpdate } from "./pages/SyncedSettings.ts";
 import { ProgressUpdates, ExitWarning, Initials } from "./components";
 
 import Home from "./pages/Home.vue";
@@ -17,10 +18,16 @@ const pages = {
     "projects": Projects,
     "models": Models,
     // "prebuilt": Prebuilt // TODO
-} satisfies Record<string, Component>
+} satisfies Record<string, Component> // sets key as an 'enum' for `pages`
 
 // const name = ref("Hi S") // Initials: HS
 const page = ref<keyof typeof pages>("home")
+
+const syncedSettings = ref<SyncedSettings>({
+    modelsList: [],
+    projectsList: [],
+    updates: new Map<string, ProgressUpdate>(),
+})
 
 // linux virtual scaling
 const appElement = ref<HTMLElement | null>(null)
@@ -45,12 +52,12 @@ const { isLinux } = useLinuxVirtualScaling(appElement)
                         </li>
                     </template>
                 </ul>
-                <ProgressUpdates />
+                <ProgressUpdates v-model:synced-settings="syncedSettings" />
                 <ExitWarning />
             </div>
         </div>
         <div id="content">
-            <component :is="pages[page]"/>
+            <component :is="pages[page]" v-model:synced-settings="syncedSettings" />
         </div>
     </div>
 </template>
