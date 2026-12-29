@@ -5,10 +5,17 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+/**
+ * Model is both the persisted model registry entry and the shape exposed to
+ * the frontend. IsDownloading/IsDeleting are runtime-only state and are reset
+ * on load and never written to models.json.
+ */
 export class Model {
     "name": string;
     "description": string;
     "installed": boolean;
+    "IsDownloading": boolean;
+    "IsDeleting": boolean;
     "size_mb": number;
     "params": number;
     "downloads": string[][];
@@ -23,6 +30,12 @@ export class Model {
         }
         if (!("installed" in $$source)) {
             this["installed"] = false;
+        }
+        if (!("IsDownloading" in $$source)) {
+            this["IsDownloading"] = false;
+        }
+        if (!("IsDeleting" in $$source)) {
+            this["IsDeleting"] = false;
         }
         if (!("size_mb" in $$source)) {
             this["size_mb"] = 0;
@@ -41,10 +54,10 @@ export class Model {
      * Creates a new Model instance from a string or object.
      */
     static createFrom($$source: any = {}): Model {
-        const $$createField5_0 = $$createType0;
+        const $$createField7_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("downloads" in $$parsedSource) {
-            $$parsedSource["downloads"] = $$createField5_0($$parsedSource["downloads"]);
+            $$parsedSource["downloads"] = $$createField7_0($$parsedSource["downloads"]);
         }
         return new Model($$parsedSource as Partial<Model>);
     }

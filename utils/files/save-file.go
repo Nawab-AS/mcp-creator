@@ -11,59 +11,39 @@ import (
 //
 //	func someFunction() {
 //		data := MyStruct{Field1: "value1", Field2: 42}
-//		err := files.WriteStructToFile(data, "/absolute/path/to/file.json")
-//		if err != nil {
-//			fmt.Println("Error writing struct to file:", err)
-//		} else {
-//			fmt.Println("Struct written to file successfully")
-//		}
+//		files.WriteStructToFile(data, "/absolute/path/to/file.json")
 //	}
 
-func (f *Files) WriteStructToFile[T any](data T, filePath ...string) error {
+func (f *Files) WriteStructToFile[T any](data T, filePath ...string) {
 	if len(filePath) == 0 {
-		return fmt.Errorf("file path is required")
+		return
 	}
 
-	noLock := filePath[len(filePath)-1] == "no-lock"
-	if noLock {
-		filePath = filePath[:len(filePath)-1]
-	}
 	fullFilePath := f.GetFileStoragePath(filePath...)
-	if !noLock {
-		mutex := f.Mutex(fullFilePath).Lock()
-		defer mutex.Unlock()
-	}
+	mutex := f.Mutex(fullFilePath).Lock()
+	defer mutex.Unlock()
 
 	file, err := os.Create(fullFilePath)
 	if err != nil {
-		return fmt.Errorf("error creating file: %w", err)
+		panic(fmt.Sprintf("Error creating file %s: %v", fullFilePath, err))
 	}
 	defer file.Close()
 
 	err = json.NewEncoder(file).Encode(data)
 	if err != nil {
-		return fmt.Errorf("error encoding JSON: %w", err)
+		panic(fmt.Sprintf("Error encoding JSON: %v", err))
 	}
-	return nil
 }
 
 func (f *Files) ReadStructFromFile[T any](filePath ...string) (T, error) {
+	var data T
 	if len(filePath) == 0 {
-		var data T
 		return data, fmt.Errorf("file path is required")
 	}
 
-	noLock := filePath[len(filePath)-1] == "no-lock"
-	if noLock {
-		filePath = filePath[:len(filePath)-1]
-	}
 	fullFilePath := f.GetFileStoragePath(filePath...)
-	if !noLock {
-		mutex := f.Mutex(fullFilePath).Lock()
-		defer mutex.Unlock()
-	}
-
-	var data T
+	mutex := f.Mutex(fullFilePath).Lock()
+	defer mutex.Unlock()
 
 	file, err := os.Open(fullFilePath)
 	if err != nil {
@@ -71,39 +51,33 @@ func (f *Files) ReadStructFromFile[T any](filePath ...string) (T, error) {
 	}
 	defer file.Close()
 
-	err = json.NewDecoder(file).Decode(&data)
-	if err != nil {
+	if err = json.NewDecoder(file).Decode(&data); err != nil {
 		return data, fmt.Errorf("error decoding JSON: %w", err)
 	}
 	return data, nil
 }
 
-// SyncStructToFile loads data from the file if it exists, otherwise writes data to it.
-func (f *Files) SyncStructToFile[T any](data *T, filePath ...string) error {
+// LoadOrInitStructToFile loads data from the file if it exists, otherwise writes default data to it.
+func (f *Files) LoadOrInitStructToFile[T any](defaultData *T, filePath ...string) error {
 	if len(filePath) == 0 {
 		return fmt.Errorf("file path is required")
 	}
 	fullFilePath := f.GetFileStoragePath(filePath...)
-	filePath = append(filePath, "no-lock")
-	mutex := f.Mutex(fullFilePath).Lock()
-	defer mutex.Unlock()
 
 	// Check if the file exists
 	if exists, err := Exists(fullFilePath); err != nil {
 		return fmt.Errorf("error accessing file: %w", err)
 
 	} else if exists { // File exists, load it
-		dataFromFile, err := f.ReadStructFromFile[T](filePath...)
+		fileData, err := f.ReadStructFromFile[T](filePath...)
 		if err != nil {
+			f.WriteStructToFile(defaultData, filePath...)
 			return fmt.Errorf("error reading struct from file: %w", err)
 		}
-		*data = dataFromFile
-	} else {
+		*defaultData = fileData
 
-		// File does not exist, create it and write data to it
-		if err := f.WriteStructToFile(data, filePath...); err != nil {
-			return fmt.Errorf("error writing struct to file: %w", err)
-		}
+	} else { // File does not exist, create it and write data to it
+		f.WriteStructToFile(defaultData, filePath...)
 	}
 
 	return nil

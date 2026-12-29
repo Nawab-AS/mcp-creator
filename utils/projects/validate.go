@@ -5,69 +5,56 @@ import (
 	"mcp-creator/utils/network"
 )
 
-func getUUID(UUIDs ...string) string {
-	if len(UUIDs) > 0 {
-		return UUIDs[0]
-	}
-	return ""
-}
+// Validation helpers. All of them read pm.projects and therefore must be
+// called with pm.stateMu held (see the *Locked suffix convention in manager.go).
 
-func (pm *ProjectManager) validateProjectName(name string, UUIDs ...string) network.Response {
-	UUID := getUUID(UUIDs...)
+func (pm *ProjectManager) validateProjectNameLocked(name, excludeUUID string) network.Response {
 	if len(name) < 5 || len(name) > 128 {
 		return network.NewResponse(true, "name: must be between 5 and 128 characters")
-
-	} else if !projectNamePattern.MatchString(name) {
-		return network.NewResponse(true, "name: contains invalid characters (only letters, numbers, spaces, dashes, underscores, and periods are allowed)")
-
 	}
-
-	// check for duplicates
-	for _, p := range pm.Projects {
-		if p.Name == name && p.UUID != UUID {
+	if !projectNamePattern.MatchString(name) {
+		return network.NewResponse(true, "name: contains invalid characters (only letters, numbers, spaces, dashes, underscores, and periods are allowed)")
+	}
+	for _, project := range pm.projects {
+		if project.UUID != excludeUUID && project.name() == name {
 			return network.NewResponse(true, "name: project with this name already exists")
 		}
 	}
-
 	return network.NewResponse(false, "")
 }
 
-func (pm *ProjectManager) validateProjectPath(path string, UUIDs ...string) network.Response {
-	UUID := getUUID(UUIDs...)
+func (pm *ProjectManager) validateProjectPathLocked(path, excludeUUID string) network.Response {
 	if path == "" {
 		return network.NewResponse(true, "path: cannot be empty")
-
-	} else if exists, err := files.Exists(path); err != nil {
+	}
+	exists, err := files.Exists(path)
+	if err != nil {
 		return network.NewResponse(true, "path: folder is not accessible: "+err.Error())
-
-	} else if !exists {
+	}
+	if !exists {
 		return network.NewResponse(true, "path: folder does not exist")
 	}
-
-	// check for duplicates
-	for _, p := range pm.Projects {
-		if p.Path == path && p.UUID != UUID {
+	for _, project := range pm.projects {
+		if project.UUID != excludeUUID && project.stateSnapshot().Path == path {
 			return network.NewResponse(true, "path: project with this folder already exists")
 		}
 	}
-
 	return network.NewResponse(false, "")
 }
 
-func (pm *ProjectManager) isPortAvailable(port int, UUIDs ...string) network.Response {
-	UUID := getUUID(UUIDs...)
+func (pm *ProjectManager) isPortAvailableLocked(port int, excludeUUIDs ...string) network.Response {
+	excludeUUID := ""
+	if len(excludeUUIDs) > 0 {
+		excludeUUID = excludeUUIDs[0]
+	}
 	if port == -1 {
 		return network.NewResponse(true, "port: invalid port number")
 	}
-
-	// check for duplicates
-	for _, p := range pm.Projects {
-		if p.Port == port && p.UUID != UUID {
+	for _, project := range pm.projects {
+		if project.UUID != excludeUUID && project.stateSnapshot().Port == port {
 			return network.NewResponse(true, "port: project with this port already exists")
 		}
 	}
-
-	// check if port is available
 	if _, err := network.IsPortAvailable(port); err != nil {
 		return network.NewResponse(true, "port: "+err.Error())
 	}

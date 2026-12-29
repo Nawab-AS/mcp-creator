@@ -18,7 +18,7 @@ func TestHasRunningProjects(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			manager := &ProjectManager{Projects: []Project{{Status: test.status}}}
+			manager := &ProjectManager{projects: []*project{{UUID: "test", status: test.status}}}
 			if got := manager.HasRunningProjects(); got != test.wantRun {
 				t.Fatalf("HasRunningProjects() = %v, want %v", got, test.wantRun)
 			}

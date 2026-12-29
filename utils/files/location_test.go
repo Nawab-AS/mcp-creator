@@ -50,9 +50,7 @@ func TestSyncStructToFileCreatesFileNotDirectory(t *testing.T) {
 	files := &Files{}
 	var data map[string]string
 
-	if err := files.SyncStructToFile(&data, "projects.json"); err != nil {
-		t.Fatalf("SyncStructToFile() error = %v", err)
-	}
+	files.LoadOrInitStructToFile(&data, "projects.json")
 
 	filePath := files.GetFileStoragePath("projects.json")
 	info, err := os.Stat(filePath)

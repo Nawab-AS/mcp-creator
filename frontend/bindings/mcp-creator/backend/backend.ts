@@ -20,9 +20,10 @@ export function CopyToClipboard(text: string): $CancellablePromise<void> {
     return $Call.ByID(1242069767, text);
 }
 
-export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<network$0.Response> {
+export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<[string, network$0.Response]> {
     return $Call.ByID(908255776, name, path, model, port, LANPassword).then(($result: any) => {
-        return $$createType0($result);
+        $result[1] = $$createType0($result[1]);
+        return $result;
     });
 }
 
@@ -36,6 +37,9 @@ export function DeleteProject(UUID: string): $CancellablePromise<network$0.Respo
     });
 }
 
+/**
+ * DownloadModel starts the download of a model and emits progress updates to the frontend
+ */
 export function DownloadModel(name: string): $CancellablePromise<void> {
     return $Call.ByID(2080191588, name);
 }
@@ -44,8 +48,8 @@ export function GetAvailablePort(): $CancellablePromise<number> {
     return $Call.ByID(3503862059);
 }
 
-export function GetModels(): $CancellablePromise<projects$0.Model[]> {
-    return $Call.ByID(2620760691).then(($result: any) => {
+export function GetModelsSnapshot(): $CancellablePromise<projects$0.Model[]> {
+    return $Call.ByID(1598634419).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -54,8 +58,8 @@ export function GetProjectLANPassword(UUID: string): $CancellablePromise<string>
     return $Call.ByID(4198676036, UUID);
 }
 
-export function GetProjects(): $CancellablePromise<$models.ProjectSummary[]> {
-    return $Call.ByID(220763407).then(($result: any) => {
+export function GetProjectsSnapshot(): $CancellablePromise<$models.ProjectSummary[]> {
+    return $Call.ByID(596411383).then(($result: any) => {
         return $$createType4($result);
     });
 }
@@ -82,6 +86,10 @@ export function OpenStorageDir(): $CancellablePromise<void> {
 
 export function ReindexProject(UUID: string): $CancellablePromise<void> {
     return $Call.ByID(436408551, UUID);
+}
+
+export function RequestSync(...idempodencyKeyRaw: string[]): $CancellablePromise<void> {
+    return $Call.ByID(1340731951, idempodencyKeyRaw);
 }
 
 export function SelectDirDialog(title: string): $CancellablePromise<string> {

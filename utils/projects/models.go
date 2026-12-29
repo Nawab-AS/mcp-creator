@@ -1,29 +1,31 @@
 package projects
 
 import (
-	"fmt"
 	"mcp-creator/utils/network"
 	"os"
 	"path/filepath"
 )
 
+// Model is both the persisted model registry entry and the shape exposed to
+// the frontend. IsDownloading/IsDeleting are runtime-only state and are reset
+// on load and never written to models.json.
 type Model struct {
-	Name        string      `json:"name"`
-	Description string      `json:"description"`
-	Installed   bool        `json:"installed"`
-	SizeMB      float32     `json:"size_mb"`
-	Params      int         `json:"params"`
-	Downloads   [][2]string `json:"downloads"`
+	Name          string      `json:"name"`
+	Description   string      `json:"description"`
+	Installed     bool        `json:"installed"`
+	IsDownloading bool        `json:"IsDownloading"`
+	IsDeleting    bool        `json:"IsDeleting"`
+	SizeMB        float32     `json:"size_mb"`
+	Params        int         `json:"params"`
+	Downloads     [][2]string `json:"downloads"`
 }
 
-var DefaultModels = []Model{
+var DefaultModels = []Model{ // saves to disk on first run
 	{
 		Name:        "MiniLM-L3-v2 (quantized)",
 		Description: "The golden standard for most use cases. Outstanding efficiency for standard English text.",
-		Installed:   false,
 		SizeMB:      18.21,
 		Params:      17_400_000,
-
 		Downloads: [][2]string{
 			{"model.onnx", "https://huggingface.co/Xenova/paraphrase-MiniLM-L3-v2/resolve/main/onnx/model_quantized.onnx"},
 			{"tokenizer.json", "https://huggingface.co/Xenova/paraphrase-MiniLM-L3-v2/resolve/main/tokenizer.json"},
@@ -32,10 +34,8 @@ var DefaultModels = []Model{
 	{
 		Name:        "mxbai-embed-xsmall-v1 (quantized)",
 		Description: "A compact, efficient embedding model for semantic search with low resource usage.",
-		Installed:   false,
 		SizeMB:      25.11,
 		Params:      24_100_000,
-
 		Downloads: [][2]string{
 			{"model.onnx", "https://huggingface.co/mixedbread-ai/mxbai-embed-xsmall-v1/resolve/main/onnx/model_quantized.onnx"},
 			{"tokenizer.json", "https://huggingface.co/mixedbread-ai/mxbai-embed-xsmall-v1/resolve/main/tokenizer.json"},
@@ -44,10 +44,8 @@ var DefaultModels = []Model{
 	{
 		Name:        "Snowflake-arctic-embed-xs (quantized)",
 		Description: "Top-tier accuracy for complex documents. Specifically engineered to understand deep topics from lengthy files while maintaining a tiny footprint.",
-		Installed:   false,
 		SizeMB:      23.71,
 		Params:      22_600_000,
-
 		Downloads: [][2]string{
 			{"model.onnx", "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/main/onnx/model_quantized.onnx"},
 			{"tokenizer.json", "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/resolve/main/tokenizer.json"},
@@ -55,7 +53,22 @@ var DefaultModels = []Model{
 	},
 }
 
+func cloneModels(models []Model) []Model {
+	clones := make([]Model, len(models))
+	for i, model := range models {
+		model.Downloads = append([][2]string(nil), model.Downloads...)
+		clones[i] = model
+	}
+	return clones
+}
+
 func (pm *ProjectManager) isModelAvailable(name string) bool {
+	lock := pm.stateLock()
+	defer lock.Unlock()
+	return pm.isModelAvailableLocked(name)
+}
+
+func (pm *ProjectManager) isModelAvailableLocked(name string) bool { // stateLock must be held
 	for _, model := range pm.models {
 		if model.Name == name && model.Installed {
 			return true
@@ -64,40 +77,74 @@ func (pm *ProjectManager) isModelAvailable(name string) bool {
 	return false
 }
 
-func (pm *ProjectManager) GetModels() []Model {
-	mutex := pm.Files.Mutex("projects-manager").Lock()
-	defer mutex.Unlock()
+// GetModelsSnapshot returns a deep-enough copy of the model registry for
+// concurrent readers. Callers can safely read it without holding locks.
+func (pm *ProjectManager) GetModelsSnapshot() []Model {
+	lock := pm.stateLock()
+	defer lock.Unlock()
+	return cloneModels(pm.models)
+}
 
-	models := make([]Model, len(pm.models))
-	copy(models, pm.models)
-	return models
+func (pm *ProjectManager) updateModel(name string, update func(*Model)) bool {
+	lock := pm.stateLock()
+	defer lock.Unlock()
+	for i := range pm.models {
+		if pm.models[i].Name == name {
+			update(&pm.models[i])
+			return true
+		}
+	}
+	return false
+}
+
+// persistModels writes only persistent model fields; transient operation flags
+// must not survive a restart.
+func (pm *ProjectManager) persistModels() {
+	lock := pm.stateLock()
+	models := cloneModels(pm.models)
+	lock.Unlock()
+	for i := range models {
+		models[i].IsDownloading = false
+		models[i].IsDeleting = false
+	}
+	pm.Files.WriteStructToFile(models, "models.json")
+}
+
+func (pm *ProjectManager) modelSnapshot(name string) (Model, bool) {
+	lock := pm.stateLock()
+	defer lock.Unlock()
+	for i := range pm.models {
+		if pm.models[i].Name == name {
+			model := pm.models[i]
+			model.Downloads = append([][2]string(nil), model.Downloads...)
+			return model, true
+		}
+	}
+	return Model{}, false
 }
 
 func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) network.Response {
-	mutex := pm.Files.Mutex("projects-manager").Lock()
-	defer mutex.Unlock()
+	modelsOpLock := pm.modelsOpLock()
+	defer modelsOpLock.Unlock()
 
-	modelIndex := -1
-	for index := range pm.models {
-		if pm.models[index].Name == name {
-			modelIndex = index
-			break
-		}
-	}
-
-	if modelIndex == -1 {
+	model, found := pm.modelSnapshot(name)
+	if !found {
 		return network.NewResponse(true, "Model not found")
-	} else if pm.models[modelIndex].Installed {
+	}
+	if model.Installed {
 		return network.NewResponse(false, "Model already installed")
 	}
 
-	// set up the download path
+	pm.updateModel(name, func(m *Model) { m.IsDownloading = true })
+	defer pm.updateModel(name, func(m *Model) { m.IsDownloading = false })
+
 	downloadPath := pm.Files.ModelStorageDirectory(name)
 	if err := os.MkdirAll(downloadPath, pm.Files.GetPermissions("dir", false)); err != nil {
 		return network.NewResponse(true, "Error creating model directory: "+err.Error())
 	}
-	var downloads [][2]string
-	for _, download := range pm.models[modelIndex].Downloads {
+
+	downloads := make([][2]string, 0, len(model.Downloads))
+	for _, download := range model.Downloads {
 		downloads = append(downloads, [2]string{
 			download[1],
 			filepath.Join(downloadPath, download[0]),
@@ -107,52 +154,48 @@ func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) n
 	if err := pm.Files.DownloadFile(downloads, onProgress); err != nil {
 		return network.NewResponse(true, "Error downloading model: "+err.Error())
 	}
-	pm.models[modelIndex].Installed = true
-	if err := pm.Files.WriteStructToFile(pm.models, "models.json"); err != nil {
-		pm.models[modelIndex].Installed = false
-		return network.NewResponse(true, fmt.Sprintf("Error saving model registry: %v", err))
-	}
+	pm.updateModel(name, func(m *Model) { m.Installed = true })
+	pm.persistModels()
 	return network.NewResponse(false, "Model downloaded successfully")
 }
 
 func (pm *ProjectManager) DeleteModel(name string) network.Response {
-	mutex := pm.Files.Mutex("projects-manager").Lock()
-	defer mutex.Unlock()
+	// Keep project model assignments and model deletion mutually exclusive:
+	// CreateProject/ModifyProject hold the manager op lock, then the model op
+	// lock is taken here.
+	opLock := pm.opLock()
+	defer opLock.Unlock()
+	modelsOpLock := pm.modelsOpLock()
+	defer modelsOpLock.Unlock()
 
-	modelIndex := -1
-	for index := range pm.models {
-		if pm.models[index].Name == name {
-			modelIndex = index
-			break
-		}
-	}
-
-	if modelIndex == -1 {
+	model, found := pm.modelSnapshot(name)
+	if !found {
 		return network.NewResponse(true, "Model not found")
-
-	} else if !pm.models[modelIndex].Installed {
-		return network.NewResponse(true, "Model not installed")
+	}
+	if !model.Installed {
+		return network.NewResponse(false, "Model has not been installed")
 	}
 
-	// check if in use
-	for _, project := range pm.Projects {
-		if project.Model == name {
+	for _, project := range pm.projectPointers() {
+		if project.stateSnapshot().Model == name {
 			return network.NewResponse(true, "Model is in use by a project")
 		}
 	}
 
+	pm.updateModel(name, func(m *Model) { m.IsDeleting = true })
+	defer pm.updateModel(name, func(m *Model) { m.IsDeleting = false })
+
 	if err := os.RemoveAll(pm.Files.ModelStorageDirectory(name)); err != nil {
 		return network.NewResponse(true, "Error deleting model: "+err.Error())
 	}
-	pm.models[modelIndex].Installed = false
-	if err := pm.Files.WriteStructToFile(pm.models, "models.json"); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("Error saving model registry: %v", err))
-	}
+	pm.updateModel(name, func(m *Model) { m.Installed = false })
+	pm.persistModels()
 	return network.NewResponse(false, "Model deleted successfully")
 }
 
-func (pm *ProjectManager) RefreshModels() {
-	if models, err := pm.Files.ReadStructFromFile[[]Model]("models.json"); err == nil {
-		pm.models = models
+func (pm *ProjectManager) resetTransientModelFlagsLocked() { // stateLock must be held
+	for i := range pm.models {
+		pm.models[i].IsDownloading = false
+		pm.models[i].IsDeleting = false
 	}
 }
