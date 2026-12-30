@@ -2,9 +2,9 @@ package utils
 
 import (
 	"fmt"
-	"mcp-creator/utils/files"
-	"mcp-creator/utils/network"
-	"mcp-creator/utils/projects"
+	"mcp-creator/engine/files"
+	"mcp-creator/engine/network"
+	engine "mcp-creator/engine/projects"
 	"os"
 )
 
@@ -13,7 +13,7 @@ import (
 type Utils struct {
 	Files          *files.Files
 	Network        *network.Network // TODO: check if network needs to  to be exposed
-	ProjectManager *projects.ProjectManager
+	ProjectManager *engine.ProjectManager
 }
 
 func Init() *Utils {
@@ -21,7 +21,7 @@ func Init() *Utils {
 		Files:   &files.Files{},
 		Network: &network.Network{},
 	}
-	utils.ProjectManager = projects.CreateProjectManager(utils.Files)
+	utils.ProjectManager = engine.CreateProjectManager(utils.Files)
 
 	return utils
 }

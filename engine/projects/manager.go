@@ -1,4 +1,4 @@
-package projects
+package engine
 
 import (
 	"fmt"
@@ -88,8 +88,8 @@ func (pm *ProjectManager) findProjectLocked(UUID string) *project { // stateLock
 	return nil
 }
 
-func (pm *ProjectManager) statusChangeHandler(UUID string) func(ProjectStatus, ProjectStatus) {
-	return func(oldStatus, newStatus ProjectStatus) {
+func (pm *ProjectManager) statusChangeHandler(UUID string) func(ProjectStatusType, ProjectStatusType) {
+	return func(oldStatus, newStatus ProjectStatusType) {
 		if pm.StatusChanged != nil {
 			pm.StatusChanged(UUID, newStatus)
 		}
@@ -118,7 +118,7 @@ func (pm *ProjectManager) StartAllProjects() []string {
 func (pm *ProjectManager) HasRunningProjects() bool {
 	for _, project := range pm.projectPointers() {
 		status := project.stateSnapshot().Status
-		if status == ProjectStatusOnline || status == ProjectStatusStarting {
+		if status == ProjectStatus["Online"] || status == ProjectStatus["Starting"] {
 			return true
 		}
 	}

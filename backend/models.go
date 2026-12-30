@@ -5,8 +5,16 @@ import (
 	engine "mcp-creator/engine/projects"
 )
 
-func (b *Backend) GetModelsSnapshot() []engine.Model {
-	return b.projectManager.GetModelsSnapshot()
+type Model engine.Model
+
+func (b *Backend) GetModelsSnapshot() []Model {
+	// convert engine.Model to backend.Model
+	raw := b.projectManager.GetModelsSnapshot()
+	models := make([]Model, len(raw))
+	for i, m := range raw {
+		models[i] = Model(m)
+	}
+	return models
 }
 
 // DownloadModel starts the download of a model and emits progress updates to the frontend

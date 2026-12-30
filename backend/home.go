@@ -7,6 +7,7 @@ type ProjectSummary struct {
 	Star         bool   `json:"star"`
 	LastModified string `json:"lastModified"`
 	Status       int    `json:"status"`
+	StatusLabel  string `json:"statusLabel"`
 	ModelUsed    string `json:"modelUsed"`
 	Port         int    `json:"port"`
 	ExposedToLAN bool   `json:"exposedToLAN"`

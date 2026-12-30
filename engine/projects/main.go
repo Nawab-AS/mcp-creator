@@ -1,4 +1,4 @@
-package projects
+package engine
 
 import (
 	"log"
@@ -42,7 +42,7 @@ type project struct {
 	Name string
 
 	// metadata
-	status       ProjectStatus
+	status       ProjectStatusType
 	star         bool
 	lastModified int64
 
@@ -53,7 +53,7 @@ type project struct {
 	encryptedLANPassword string
 
 	// runtime
-	onStatusChange func(ProjectStatus, ProjectStatus)
+	onStatusChange func(ProjectStatusType, ProjectStatusType)
 	files          *files.Files
 	server         *mcpServer.Server
 	lanPassword    string
@@ -63,7 +63,7 @@ type project struct {
 type ProjectSnapshot struct {
 	UUID         string
 	Name         string
-	Status       ProjectStatus
+	Status       ProjectStatusType
 	Star         bool
 	LastModified int64
 	Path         string
@@ -106,25 +106,24 @@ type ProjectManager struct {
 	projects       []*project
 	models         []Model
 	Files          *files.Files
-	StatusChanged  func(UUID string, status ProjectStatus)
+	StatusChanged  func(UUID string, status ProjectStatusType)
 	LANCredentials CredentialManager
 }
 
 // just for hoisting. make sure that this is synced up with mcpServer.StatusType
-type ProjectStatus = mcpServer.StatusType
+type ProjectStatusType = mcpServer.StatusType
 
-const (
-	// keeping unknown as first make it the default value
-	ProjectStatusUnknown  ProjectStatus = mcpServer.StatusUnknown
-	ProjectStatusOnline   ProjectStatus = mcpServer.StatusOnline
-	ProjectStatusOffline  ProjectStatus = mcpServer.StatusOffline
-	ProjectStatusIndexing ProjectStatus = mcpServer.StatusIndexing
-	ProjectStatusError    ProjectStatus = mcpServer.StatusError
+var ProjectStatus = map[string]ProjectStatusType{
+	"Unknown":  mcpServer.StatusUnknown,
+	"Online":   mcpServer.StatusOnline,
+	"Offline":  mcpServer.StatusOffline,
+	"Indexing": mcpServer.StatusIndexing,
+	"Error":    mcpServer.StatusError,
 
 	// in-between states
-	ProjectStatusStarting ProjectStatus = mcpServer.StatusStarting
-	ProjectStatusStopping ProjectStatus = mcpServer.StatusStopping
-)
+	"Starting": mcpServer.StatusStarting,
+	"Stopping": mcpServer.StatusStopping,
+}
 
 // --- locking helpers ---
 // stateLock guards the projects slice and the model registry.

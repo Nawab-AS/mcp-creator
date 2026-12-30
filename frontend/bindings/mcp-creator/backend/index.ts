@@ -7,6 +7,7 @@ export {
 };
 
 export {
+    Model,
     ProgressUpdate,
     ProjectSummary,
     Response

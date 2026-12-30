@@ -5,6 +5,59 @@
 // @ts-ignore: Unused imports
 import { Create as $Create } from "@wailsio/runtime";
 
+export class Model {
+    "name": string;
+    "description": string;
+    "installed": boolean;
+    "IsDownloading": boolean;
+    "IsDeleting": boolean;
+    "size_mb": number;
+    "params": number;
+    "downloads": string[][];
+
+    /** Creates a new Model instance. */
+    constructor($$source: Partial<Model> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("installed" in $$source)) {
+            this["installed"] = false;
+        }
+        if (!("IsDownloading" in $$source)) {
+            this["IsDownloading"] = false;
+        }
+        if (!("IsDeleting" in $$source)) {
+            this["IsDeleting"] = false;
+        }
+        if (!("size_mb" in $$source)) {
+            this["size_mb"] = 0;
+        }
+        if (!("params" in $$source)) {
+            this["params"] = 0;
+        }
+        if (!("downloads" in $$source)) {
+            this["downloads"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Model instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Model {
+        const $$createField7_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("downloads" in $$parsedSource) {
+            $$parsedSource["downloads"] = $$createField7_0($$parsedSource["downloads"]);
+        }
+        return new Model($$parsedSource as Partial<Model>);
+    }
+}
+
 export class ProgressUpdate {
     "uuid": string;
     "name": string;
@@ -61,6 +114,7 @@ export class ProjectSummary {
     "star": boolean;
     "lastModified": string;
     "status": number;
+    "statusLabel": string;
     "modelUsed": string;
     "port": number;
     "exposedToLAN": boolean;
@@ -84,6 +138,9 @@ export class ProjectSummary {
         }
         if (!("status" in $$source)) {
             this["status"] = 0;
+        }
+        if (!("statusLabel" in $$source)) {
+            this["statusLabel"] = "";
         }
         if (!("modelUsed" in $$source)) {
             this["modelUsed"] = "";
@@ -131,3 +188,6 @@ export class Response {
         return new Response($$parsedSource as Partial<Response>);
     }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Array($Create.Any);

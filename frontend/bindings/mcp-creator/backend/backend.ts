@@ -7,10 +7,6 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as projects$0 from "../utils/projects/models.js";
-
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 export function CopyToClipboard(text: string): $CancellablePromise<void> {
@@ -45,7 +41,7 @@ export function GetAvailablePort(): $CancellablePromise<number> {
     return $Call.ByID(3503862059);
 }
 
-export function GetModelsSnapshot(): $CancellablePromise<projects$0.Model[]> {
+export function GetModelsSnapshot(): $CancellablePromise<$models.Model[]> {
     return $Call.ByID(1598634419).then(($result: any) => {
         return $$createType2($result);
     });
@@ -99,7 +95,7 @@ export function Uninstall(): $CancellablePromise<void> {
 
 // Private type creation functions
 const $$createType0 = $models.Response.createFrom;
-const $$createType1 = projects$0.Model.createFrom;
+const $$createType1 = $models.Model.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = $models.ProjectSummary.createFrom;
 const $$createType4 = $Create.Array($$createType3);

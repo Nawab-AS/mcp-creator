@@ -85,7 +85,7 @@ func (b *Backend) GetProjectsSnapshot() []ProjectSummary {
 			Path:         project.Path,
 			Star:         project.Star,
 			LastModified: time.Unix(0, project.LastModified).Format(time.RFC3339),
-			Status:       frontendStatus(project.Status),
+			StatusLabel:  frontendStatusLabel(project.Status),
 			ModelUsed:    project.Model,
 			Port:         project.Port,
 			ExposedToLAN: project.IsExposedToLAN(),
@@ -94,6 +94,11 @@ func (b *Backend) GetProjectsSnapshot() []ProjectSummary {
 	return result
 }
 
-func frontendStatus(status engine.ProjectStatus) int {
-	return int(status)
+func frontendStatusLabel(status engine.ProjectStatusType) string {
+	for label, value := range engine.ProjectStatus {
+		if value == status {
+			return label
+		}
+	}
+	return "Unknown"
 }

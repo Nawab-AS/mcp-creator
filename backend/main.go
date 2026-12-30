@@ -20,8 +20,8 @@ func New(app *application.App) *Backend {
 
 func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
 	b.registerCloseHandler()
-	b.projectManager.StatusChanged = func(UUID string, status engine.ProjectStatus) {
-		b.app.Event.Emit("project-status", UUID, frontendStatus(status))
+	b.projectManager.StatusChanged = func(UUID string, status engine.ProjectStatusType) {
+		b.app.Event.Emit("project-status", UUID, frontendStatusLabel(status))
 		fmt.Printf("Project %s status changed to %v\n", UUID, status)
 	}
 	if err := b.projectManager.LoadFromDisk(); err != nil {

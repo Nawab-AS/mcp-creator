@@ -1,4 +1,4 @@
-package projects
+package engine
 
 import (
 	"testing"
@@ -7,12 +7,12 @@ import (
 func TestHasRunningProjects(t *testing.T) {
 	tests := []struct {
 		name    string
-		status  ProjectStatus
+		status  ProjectStatusType
 		wantRun bool
 	}{
-		{name: "offline", status: ProjectStatusOffline, wantRun: false},
-		{name: "starting", status: ProjectStatusStarting, wantRun: true},
-		{name: "online", status: ProjectStatusOnline, wantRun: true},
+		{name: "offline", status: ProjectStatus["Offline"], wantRun: false},
+		{name: "starting", status: ProjectStatus["Starting"], wantRun: true},
+		{name: "online", status: ProjectStatus["Online"], wantRun: true},
 	}
 
 	for _, test := range tests {
