@@ -101,8 +101,8 @@ func (pm *ProjectManager) statusChangeHandler(UUID string) func(mcpServer.Status
 func (pm *ProjectManager) StartAllProjects() []string {
 	failures := make([]string, 0)
 	for _, project := range pm.projectPointers() {
-		if res := project.start(); res.IsErr {
-			failures = append(failures, fmt.Sprintf("error starting project %s: %s", project.UUID, res.Message))
+		if err := project.start(); err != nil {
+			failures = append(failures, fmt.Sprintf("error starting project %s: %s", project.UUID, err))
 		}
 	}
 	return failures
@@ -118,35 +118,35 @@ func (pm *ProjectManager) HasRunningProjects() bool {
 	return false
 }
 
-func (pm *ProjectManager) StopAllProjects() network.Response {
+func (pm *ProjectManager) StopAllProjects() error {
 	var failures []string
 	for _, project := range pm.projectPointers() {
-		if res := project.stop(); res.IsErr {
-			failures = append(failures, fmt.Sprintf("%s: %s", project.name(), res.Message))
+		if err := project.stop(); err != nil {
+			failures = append(failures, fmt.Sprintf("%s: %s", project.name(), err))
 		}
 	}
 	if len(failures) > 0 {
-		return network.NewResponse(true, "failed to stop projects: "+strings.Join(failures, "; "))
+		return fmt.Errorf("failed to stop projects: %s", strings.Join(failures, "; "))
 	}
-	return network.NewResponse(false, "All projects stopped successfully")
+	return nil
 }
 
-func (pm *ProjectManager) StartProject(UUID string) network.Response {
+func (pm *ProjectManager) StartProject(UUID string) error {
 	lock := pm.stateLock()
 	project := pm.findProjectLocked(UUID)
 	lock.Unlock()
 	if project == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+		return fmt.Errorf("project with UUID `%s` not found", UUID)
 	}
 	return project.start()
 }
 
-func (pm *ProjectManager) StopProject(UUID string) network.Response {
+func (pm *ProjectManager) StopProject(UUID string) error {
 	lock := pm.stateLock()
 	project := pm.findProjectLocked(UUID)
 	lock.Unlock()
 	if project == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+		return fmt.Errorf("project with UUID `%s` not found", UUID)
 	}
 	return project.stop()
 }
@@ -178,48 +178,46 @@ func (pm *ProjectManager) GetAvailablePort() int {
 
 // --- indexing ---
 
-func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(string, string, float32)) network.Response {
+func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(string, string, float32)) error {
 	lock := pm.stateLock()
 	project := pm.findProjectLocked(UUID)
 	lock.Unlock()
 	if project == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+		return fmt.Errorf("project with UUID `%s` not found", UUID)
 	}
 	return project.index(onProgress)
 }
 
 // --- creation ---
 
-func (pm *ProjectManager) CreateProject(name, path, model string, port int, lanPassword string) (string, network.Response) {
+func (pm *ProjectManager) CreateProject(name, path, model string, port int, lanPassword string) (string, error) {
 	opLock := pm.opLock()
 	defer opLock.Unlock()
 
 	stateLock := pm.stateLock()
+	unlockAndReturn := func(uuid string, err error) (string, error) {
+		stateLock.Unlock()
+		return uuid, err
+	}
 
 	if port == -1 {
 		port = pm.getAvailablePortLocked()
 		if port == -1 {
-			stateLock.Unlock()
-			return "", network.NewResponse(true, "port: no available ports")
+			return unlockAndReturn("", fmt.Errorf("port: no available ports"))
 		}
 	}
 
-	if res := pm.validateProjectNameLocked(name, ""); res.IsErr {
-		stateLock.Unlock()
-		return "", res
-	} else if res := pm.validateProjectPathLocked(path, ""); res.IsErr {
-		stateLock.Unlock()
-		return "", res
+	if err := pm.validateProjectNameLocked(name, ""); err != nil {
+		return unlockAndReturn("", err)
+	} else if err := pm.validateProjectPathLocked(path, ""); err != nil {
+		return unlockAndReturn("", err)
 	} else if !pm.isModelAvailableLocked(model) {
-		stateLock.Unlock()
-		return "", network.NewResponse(true, "model: not available")
-	} else if res := pm.isPortAvailableLocked(port); res.IsErr {
-		stateLock.Unlock()
-		return "", res
+		return unlockAndReturn("", fmt.Errorf("model: not available"))
+	} else if err := pm.isPortAvailableLocked(port); err != nil {
+		return unlockAndReturn("", err)
 	} else if lanPassword != "" {
 		if err := validateLANPassword(lanPassword); err != nil {
-			stateLock.Unlock()
-			return "", network.NewResponse(true, "LAN password: "+err.Error())
+			return unlockAndReturn("", fmt.Errorf("LAN password: %v", err))
 		}
 	}
 
@@ -234,8 +232,7 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int, lanP
 	if lanPassword != "" {
 		encrypted, err := pm.LANCredentials.encrypt(config.UUID, lanPassword)
 		if err != nil {
-			stateLock.Unlock()
-			return "", network.NewResponse(true, "LAN password: master key unavailable")
+			return unlockAndReturn("", fmt.Errorf("LAN password: master key unavailable"))
 		}
 		config.EncryptedLANPassword = encrypted
 		config.LANPassword = lanPassword
@@ -243,8 +240,7 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int, lanP
 
 	project, err := newProject(config, pm.Files, pm.statusChangeHandler(config.UUID))
 	if err != nil {
-		stateLock.Unlock()
-		return "", network.NewResponse(true, fmt.Sprintf("error creating project %s: %s", name, err.Error()))
+		return unlockAndReturn("", fmt.Errorf("creating project %s: %v", name, err))
 	}
 
 	pm.projects = append(pm.projects, project)
@@ -254,10 +250,10 @@ func (pm *ProjectManager) CreateProject(name, path, model string, port int, lanP
 	// Start outside the state lock: server startup is slow and its status
 	// callbacks only need the project's own locks. The op lock still
 	// guarantees no other create/modify/delete runs concurrently.
-	if res := project.start(); res.IsErr {
-		return "", network.NewResponse(true, fmt.Sprintf("error starting project %s: %s", name, res.Message))
+	if err := project.start(); err != nil {
+		return "", fmt.Errorf("starting project %s: %v", name, err)
 	}
-	return project.UUID, network.NewResponse(false, "Project created successfully")
+	return project.UUID, nil
 }
 
 // --- reads ---
@@ -295,7 +291,7 @@ func (pm *ProjectManager) ProjectName(UUID string) string {
 
 // --- modification ---
 
-func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any) network.Response {
+func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any) error {
 	opLock := pm.opLock()
 	defer opLock.Unlock()
 
@@ -303,67 +299,74 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 	project := pm.findProjectLocked(UUID)
 	stateLock.Unlock()
 	if project == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+		return fmt.Errorf("project with UUID `%s` not found", UUID)
 	}
 
-	specifyUUID := func(res network.Response) network.Response {
-		return network.NewResponse(res.IsErr, fmt.Sprintf("Project with UUID `%s`: %s", UUID, res.Message))
+	specifyUUID := func(err error) error {
+		if err == nil {
+			return nil
+		}
+		return fmt.Errorf("project with UUID `%s`: %v", UUID, err)
 	}
 
-	var res network.Response
 	switch attribute {
 	case "name":
 		newName, ok := value.(string)
 		if !ok {
-			return specifyUUID(network.NewResponse(true, "name: must be a string"))
+			return specifyUUID(fmt.Errorf("name: must be a string"))
 		}
 		stateLock := pm.stateLock()
 		validation := pm.validateProjectNameLocked(newName, UUID)
 		stateLock.Unlock()
-		if validation.IsErr {
+		if validation != nil {
 			return specifyUUID(validation)
 		}
-		res = project.modifyName(newName)
+		if err := project.modifyName(newName); err != nil {
+			return specifyUUID(err)
+		}
 
 	case "model":
 		newModel, ok := value.(string)
 		if !ok {
-			return specifyUUID(network.NewResponse(true, "model: must be a string"))
+			return specifyUUID(fmt.Errorf("model: must be a string"))
 		}
 		if !pm.isModelAvailable(newModel) {
-			return specifyUUID(network.NewResponse(true, fmt.Sprintf("model `%s` is not available", newModel)))
+			return specifyUUID(fmt.Errorf("model `%s` is not available", newModel))
 		}
-		res = project.modifyModel(newModel)
+		if err := project.modifyModel(newModel); err != nil {
+			return specifyUUID(err)
+		}
 
 	case "port":
 		newPort, ok := value.(int)
 		if !ok {
-			return specifyUUID(network.NewResponse(true, "port: must be an integer"))
+			return specifyUUID(fmt.Errorf("port: must be an integer"))
 		}
 		stateLock := pm.stateLock()
 		validation := pm.isPortAvailableLocked(newPort, UUID)
 		stateLock.Unlock()
-		if validation.IsErr {
+		if validation != nil {
 			return specifyUUID(validation)
 		}
-		res = project.modifyPort(newPort)
+		if err := project.modifyPort(newPort); err != nil {
+			return specifyUUID(err)
+		}
 
 	case "star":
 		newStar, ok := value.(bool)
 		if !ok {
-			return specifyUUID(network.NewResponse(true, "star: must be a boolean"))
+			return specifyUUID(fmt.Errorf("star: must be a boolean"))
 		}
 		project.setStar(newStar)
-		res = network.NewResponse(false, "modified successfully")
 
 	case "LANPassword":
 		newPassword, ok := value.(string)
 		if !ok {
-			return specifyUUID(network.NewResponse(true, "LAN password: must be a string"))
+			return specifyUUID(fmt.Errorf("LAN password: must be a string"))
 		}
 		if newPassword != "" {
 			if err := validateLANPassword(newPassword); err != nil {
-				return specifyUUID(network.NewResponse(true, "LAN password: "+err.Error()))
+				return specifyUUID(err)
 			}
 		}
 		encrypted := ""
@@ -371,28 +374,26 @@ func (pm *ProjectManager) ModifyProject(UUID string, attribute string, value any
 			var err error
 			encrypted, err = pm.LANCredentials.encrypt(UUID, newPassword)
 			if err != nil {
-				return specifyUUID(network.NewResponse(true, "LAN password: master key unavailable"))
+				return specifyUUID(fmt.Errorf("LAN password: master key unavailable"))
 			}
 		}
-		res = project.modifyLANPassword(encrypted, newPassword)
+		if err := project.modifyLANPassword(encrypted, newPassword); err != nil {
+			return specifyUUID(err)
+		}
 
 	default:
-		return specifyUUID(network.NewResponse(true, fmt.Sprintf("project attribute `%s` not found", attribute)))
-	}
-
-	if res.IsErr {
-		return specifyUUID(res)
+		return specifyUUID(fmt.Errorf("project attribute `%s` not found", attribute))
 	}
 
 	persistLock := pm.stateLock()
 	pm.persistProjectsLocked()
 	persistLock.Unlock()
-	return specifyUUID(network.NewResponse(false, "modified successfully"))
+	return nil
 }
 
 // --- deletion ---
 
-func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
+func (pm *ProjectManager) DeleteProject(UUID string) error {
 	opLock := pm.opLock()
 	defer opLock.Unlock()
 
@@ -400,12 +401,12 @@ func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
 	project := pm.findProjectLocked(UUID)
 	stateLock.Unlock()
 	if project == nil {
-		return network.NewResponse(true, fmt.Sprintf("Project with UUID `%s` not found", UUID))
+		return fmt.Errorf("project with UUID `%s` not found", UUID)
 	}
 
 	projectName := project.name()
-	if res := project.destroy(); res.IsErr {
-		return network.NewResponse(true, fmt.Sprintf("Error deleting project: %s", res.Message))
+	if err := project.destroy(); err != nil {
+		return fmt.Errorf("deleting project: %v", err)
 	}
 
 	persistLock := pm.stateLock()
@@ -418,5 +419,6 @@ func (pm *ProjectManager) DeleteProject(UUID string) network.Response {
 	pm.persistProjectsLocked()
 	persistLock.Unlock()
 
-	return network.NewResponse(false, fmt.Sprintf("Deleted project `%s` successfully", projectName))
+	log.Printf("deleted project %q (%s)", projectName, UUID)
+	return nil
 }

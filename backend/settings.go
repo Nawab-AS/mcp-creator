@@ -25,8 +25,8 @@ func (b *Backend) OpenStorageDir() {
 }
 
 func (b *Backend) Uninstall() {
-	if result := b.projectManager.StopAllProjects(); result.IsErr {
-		b.showInfoDialog(result.Message)
+	if err := b.projectManager.StopAllProjects(); err != nil {
+		b.showInfoDialog(err.Error())
 		return
 	}
 	if err := os.RemoveAll(b.projectManager.Files.GetStoragePath()); err != nil {

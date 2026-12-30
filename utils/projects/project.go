@@ -3,7 +3,6 @@ package projects
 import (
 	"fmt"
 	"mcp-creator/utils/files"
-	"mcp-creator/utils/network"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
 )
 
@@ -137,64 +136,64 @@ func (p *project) setStatus(from, to mcpServer.StatusType) {
 
 // --- lifecycle (serialized per project via opLock) ---
 
-func (p *project) start() network.Response {
+func (p *project) start() error {
 	lock := p.opLock()
 	defer lock.Unlock()
 	return p.startLocked()
 }
 
-func (p *project) stop() network.Response {
+func (p *project) stop() error {
 	lock := p.opLock()
 	defer lock.Unlock()
 	return p.stopLocked()
 }
 
-func (p *project) startLocked() network.Response { // opLock must be held
+func (p *project) startLocked() error { // opLock must be held
 	if err := p.server.Start(); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("error starting server for project %s: %v", p.name(), err))
+		return fmt.Errorf("starting server for project %s: %v", p.name(), err)
 	}
-	return network.NewResponse(false, "Project started successfully")
+	return nil
 }
 
-func (p *project) stopLocked() network.Response { // opLock must be held
+func (p *project) stopLocked() error { // opLock must be held
 	if err := p.server.Stop(); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("error stopping server for project %s: %v", p.name(), err))
+		return fmt.Errorf("stopping server for project %s: %v", p.name(), err)
 	}
-	return network.NewResponse(false, "Project stopped successfully")
+	return nil
 }
 
-func (p *project) index(onProgress func(string, string, float32)) network.Response {
+func (p *project) index(onProgress func(string, string, float32)) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	p.touch()
 	if err := p.server.IndexDirectory(onProgress); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("error indexing project: %v", err))
+		return fmt.Errorf("indexing project: %v", err)
 	}
-	return network.NewResponse(false, "Project indexed successfully")
+	return nil
 }
 
 // destroy stops the server and removes the project's indexed data.
-func (p *project) destroy() network.Response {
+func (p *project) destroy() error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	if err := p.server.Delete(); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("error deleting project data: %v", err))
+		return fmt.Errorf("deleting project data: %v", err)
 	}
-	return network.NewResponse(false, "Project deleted successfully")
+	return nil
 }
 
 // --- config modifications (serialized per project via opLock) ---
 // Validation (uniqueness, availability, ranges) lives in the manager; these
 // methods only guard against concurrent server mutation.
 
-func (p *project) modifyName(newName string) network.Response {
+func (p *project) modifyName(newName string) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	if p.name() == newName {
-		return network.NewResponse(false, "Project name is unchanged")
+		return nil
 	}
 
 	p.server.RenameMCPServer(newName)
@@ -203,40 +202,40 @@ func (p *project) modifyName(newName string) network.Response {
 	p.Name = newName
 	p.lastModified = now()
 	lock2.Unlock()
-	return network.NewResponse(false, "Project name updated successfully")
+	return nil
 }
 
-func (p *project) modifyModel(newModel string) network.Response {
+func (p *project) modifyModel(newModel string) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	if p.stateSnapshot().Model == newModel {
-		return network.NewResponse(false, "Project model is unchanged")
+		return nil
 	}
 
 	if err := p.server.ModifyModel(newModel); err != nil {
-		return network.NewResponse(true, fmt.Sprintf("error changing model: %v", err))
+		return fmt.Errorf("changing model: %v", err)
 	}
 
 	lock2 := p.stateLock()
 	p.model = newModel
 	p.lastModified = now()
 	lock2.Unlock()
-	return network.NewResponse(false, "Project model updated successfully")
+	return nil
 }
 
-func (p *project) modifyPort(newPort int) network.Response {
+func (p *project) modifyPort(newPort int) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	if p.stateSnapshot().Port == newPort {
-		return network.NewResponse(false, "Project port is unchanged")
+		return nil
 	}
 
 	wasRunning := p.server.IsRunning()
 	if wasRunning {
 		if err := p.server.Stop(); err != nil {
-			return network.NewResponse(true, fmt.Sprintf("error stopping server before port change: %v", err))
+			return fmt.Errorf("stopping server before port change: %v", err)
 		}
 	}
 
@@ -248,22 +247,22 @@ func (p *project) modifyPort(newPort int) network.Response {
 
 	if wasRunning {
 		if err := p.server.Start(); err != nil {
-			return network.NewResponse(true, fmt.Sprintf("error starting server on new port: %v", err))
+			return fmt.Errorf("starting server on new port: %v", err)
 		}
 	}
-	return network.NewResponse(false, "Project port updated successfully")
+	return nil
 }
 
 // modifyLANPassword swaps the LAN credentials, restarting the server when it
 // was running. On restart failure the previous credentials are restored.
-func (p *project) modifyLANPassword(encrypted, password string) network.Response {
+func (p *project) modifyLANPassword(encrypted, password string) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 
 	wasRunning := p.server.IsRunning()
 	if wasRunning {
-		if res := p.stopLocked(); res.IsErr {
-			return network.NewResponse(true, fmt.Sprintf("error stopping server before LAN settings change: %v", res.Message))
+		if err := p.stopLocked(); err != nil {
+			return fmt.Errorf("stopping server before LAN settings change: %v", err)
 		}
 	}
 
@@ -276,19 +275,19 @@ func (p *project) modifyLANPassword(encrypted, password string) network.Response
 	p.server.LANPassword = password
 
 	if !wasRunning {
-		return network.NewResponse(false, "LAN settings updated successfully")
+		return nil
 	}
 
-	if res := p.startLocked(); res.IsErr {
+	if err := p.startLocked(); err != nil {
 		lock3 := p.stateLock()
 		p.encryptedLANPassword, p.lanPassword = oldEncrypted, oldPassword
 		lock3.Unlock()
 		p.server.LANPassword = oldPassword
 
 		if rollbackErr := p.server.Start(); rollbackErr != nil {
-			return network.NewResponse(true, fmt.Sprintf("LAN settings change failed: %v; rollback failed: %v", res.Message, rollbackErr))
+			return fmt.Errorf("LAN settings change failed: %v; rollback failed: %v", err, rollbackErr)
 		}
-		return network.NewResponse(true, fmt.Sprintf("error restarting server with LAN settings: %v", res.Message))
+		return fmt.Errorf("restarting server with LAN settings: %v", err)
 	}
-	return network.NewResponse(false, "LAN settings updated successfully")
+	return nil
 }

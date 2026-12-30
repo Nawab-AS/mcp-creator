@@ -7,9 +7,6 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as network$0 from "../utils/network/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
 import * as projects$0 from "../utils/projects/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -20,7 +17,7 @@ export function CopyToClipboard(text: string): $CancellablePromise<void> {
     return $Call.ByID(1242069767, text);
 }
 
-export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<[string, network$0.Response]> {
+export function CreateProject(name: string, path: string, model: string, port: number, LANPassword: string): $CancellablePromise<[string, $models.Response]> {
     return $Call.ByID(908255776, name, path, model, port, LANPassword).then(($result: any) => {
         $result[1] = $$createType0($result[1]);
         return $result;
@@ -31,7 +28,7 @@ export function DeleteModel(name: string): $CancellablePromise<void> {
     return $Call.ByID(3386303453, name);
 }
 
-export function DeleteProject(UUID: string): $CancellablePromise<network$0.Response> {
+export function DeleteProject(UUID: string): $CancellablePromise<$models.Response> {
     return $Call.ByID(2531330229, UUID).then(($result: any) => {
         return $$createType0($result);
     });
@@ -74,7 +71,7 @@ export function HoistProgressUpdates(): $CancellablePromise<$models.ProgressUpda
     });
 }
 
-export function ModifyProject(UUID: string, attribute: string, value: any): $CancellablePromise<network$0.Response> {
+export function ModifyProject(UUID: string, attribute: string, value: any): $CancellablePromise<$models.Response> {
     return $Call.ByID(3788064578, UUID, attribute, value).then(($result: any) => {
         return $$createType0($result);
     });
@@ -101,7 +98,7 @@ export function Uninstall(): $CancellablePromise<void> {
 }
 
 // Private type creation functions
-const $$createType0 = network$0.Response.createFrom;
+const $$createType0 = $models.Response.createFrom;
 const $$createType1 = projects$0.Model.createFrom;
 const $$createType2 = $Create.Array($$createType1);
 const $$createType3 = $models.ProjectSummary.createFrom;

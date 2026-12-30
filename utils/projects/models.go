@@ -1,7 +1,7 @@
 package projects
 
 import (
-	"mcp-creator/utils/network"
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -123,16 +123,16 @@ func (pm *ProjectManager) modelSnapshot(name string) (Model, bool) {
 	return Model{}, false
 }
 
-func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) network.Response {
+func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) error {
 	modelsOpLock := pm.modelsOpLock()
 	defer modelsOpLock.Unlock()
 
 	model, found := pm.modelSnapshot(name)
 	if !found {
-		return network.NewResponse(true, "Model not found")
+		return fmt.Errorf("model `%s` not found", name)
 	}
 	if model.Installed {
-		return network.NewResponse(false, "Model already installed")
+		return nil
 	}
 
 	pm.updateModel(name, func(m *Model) { m.IsDownloading = true })
@@ -140,7 +140,7 @@ func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) n
 
 	downloadPath := pm.Files.ModelStorageDirectory(name)
 	if err := os.MkdirAll(downloadPath, pm.Files.GetPermissions("dir", false)); err != nil {
-		return network.NewResponse(true, "Error creating model directory: "+err.Error())
+		return fmt.Errorf("creating model directory: %v", err)
 	}
 
 	downloads := make([][2]string, 0, len(model.Downloads))
@@ -152,14 +152,14 @@ func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) n
 	}
 
 	if err := pm.Files.DownloadFile(downloads, onProgress); err != nil {
-		return network.NewResponse(true, "Error downloading model: "+err.Error())
+		return fmt.Errorf("downloading model: %v", err)
 	}
 	pm.updateModel(name, func(m *Model) { m.Installed = true })
 	pm.persistModels()
-	return network.NewResponse(false, "Model downloaded successfully")
+	return nil
 }
 
-func (pm *ProjectManager) DeleteModel(name string) network.Response {
+func (pm *ProjectManager) DeleteModel(name string) error {
 	// Keep project model assignments and model deletion mutually exclusive:
 	// CreateProject/ModifyProject hold the manager op lock, then the model op
 	// lock is taken here.
@@ -170,15 +170,15 @@ func (pm *ProjectManager) DeleteModel(name string) network.Response {
 
 	model, found := pm.modelSnapshot(name)
 	if !found {
-		return network.NewResponse(true, "Model not found")
+		return fmt.Errorf("model `%s` not found", name)
 	}
 	if !model.Installed {
-		return network.NewResponse(false, "Model has not been installed")
+		return nil
 	}
 
 	for _, project := range pm.projectPointers() {
 		if project.stateSnapshot().Model == name {
-			return network.NewResponse(true, "Model is in use by a project")
+			return fmt.Errorf("model `%s` is in use by a project", name)
 		}
 	}
 
@@ -186,11 +186,11 @@ func (pm *ProjectManager) DeleteModel(name string) network.Response {
 	defer pm.updateModel(name, func(m *Model) { m.IsDeleting = false })
 
 	if err := os.RemoveAll(pm.Files.ModelStorageDirectory(name)); err != nil {
-		return network.NewResponse(true, "Error deleting model: "+err.Error())
+		return fmt.Errorf("deleting model: %v", err)
 	}
 	pm.updateModel(name, func(m *Model) { m.Installed = false })
 	pm.persistModels()
-	return network.NewResponse(false, "Model deleted successfully")
+	return nil
 }
 
 func (pm *ProjectManager) resetTransientModelFlagsLocked() { // stateLock must be held

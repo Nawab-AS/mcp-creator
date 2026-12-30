@@ -8,28 +8,14 @@ import (
 )
 
 // ProjectStatus enum
-type progressStatusType int
+type progressStatus int
 
 const (
-	_progressStatusStart = iota
-	_progressStatusProgress
-	_progressStatusComplete
-	_progressStatusError
+	ProgressStatusStart progressStatus = iota
+	ProgressStatusProgress
+	ProgressStatusComplete
+	ProgressStatusError
 )
-
-type progressStatusGroup struct {
-	Start    progressStatusType
-	Progress progressStatusType
-	Complete progressStatusType
-	Error    progressStatusType
-}
-
-var ProgressStatus = progressStatusGroup{
-	Start:    _progressStatusStart,
-	Progress: _progressStatusProgress,
-	Complete: _progressStatusComplete,
-	Error:    _progressStatusError,
-}
 
 type ProgressUpdate struct {
 	UUID        string  `json:"uuid"`
@@ -61,16 +47,16 @@ func (b *Backend) createProgressUpdate(name, message string) ProgressUpdate {
 		events: b.app.Event, // passes down the emit function
 		mu:     &sync.Mutex{},
 	}
-	p.setStatus(int(ProgressStatus.Start))
+	p.setStatus(int(ProgressStatusStart))
 
 	return p
 }
 
 var statusLabels = map[int]string{
-	int(ProgressStatus.Start):    "Starting",
-	int(ProgressStatus.Progress): "In progress",
-	int(ProgressStatus.Complete): "Complete",
-	int(ProgressStatus.Error):    "Failed",
+	int(ProgressStatusStart):    "Starting",
+	int(ProgressStatusProgress): "In progress",
+	int(ProgressStatusComplete): "Complete",
+	int(ProgressStatusError):    "Failed",
 }
 
 func (p *ProgressUpdate) setStatus(status int) {
@@ -78,14 +64,14 @@ func (p *ProgressUpdate) setStatus(status int) {
 	if !exists {
 		label = "Unknown"
 	}
-	p.IsComplete = status == int(ProgressStatus.Complete)
-	p.IsError = status == int(ProgressStatus.Error)
+	p.IsComplete = status == int(ProgressStatusComplete)
+	p.IsError = status == int(ProgressStatusError)
 
 	p.Status = int(status)
 	p.StatusLabel = label
 }
 
-func (p *ProgressUpdate) update(status progressStatusType, message string, progress float32) {
+func (p *ProgressUpdate) update(status progressStatus, message string, progress float32) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -93,4 +79,18 @@ func (p *ProgressUpdate) update(status progressStatusType, message string, progr
 	p.Message = message
 	p.Progress = progress
 	p.events.Emit("progress-update", p)
+}
+
+// requests frontend sync but with optional idempotency
+var idempotencyKeys = map[string]bool{} // similar to a slice but O(1) instead of O(n)
+func (b *Backend) RequestSync(idempodencyKeyRaw ...string) {
+	if len(idempodencyKeyRaw) > 0 {
+		idempodencyKey := idempodencyKeyRaw[0]
+		if idempotencyKeys[idempodencyKey] {
+			return
+		}
+		idempotencyKeys[idempodencyKey] = true
+	}
+
+	b.app.Event.Emit("request-sync")
 }

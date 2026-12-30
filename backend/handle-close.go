@@ -16,7 +16,7 @@ func (b *Backend) registerCloseHandler() {
 			return
 		}
 		event.Cancel()
-		if b.projectManager == nil || !b.projectManager.HasRunningProjects() {
+		if !b.projectManager.HasRunningProjects() {
 			b.app.Event.Emit("exit-ack")
 			return
 		}

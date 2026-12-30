@@ -1,4 +1,4 @@
-package network
+package backend
 
 // events-response.go - simple wrapper to avoid JS Promise<Error>
 // Example usage:
@@ -17,6 +17,11 @@ func NewResponse(isErr bool, message string) Response {
 	}
 }
 
-func (n *Network) NewResponse(isErr bool, message string) Response {
-	return NewResponse(isErr, message)
+// respond translates an engine error into a frontend response. A nil error
+// yields a success response carrying successMessage.
+func respond(err error, successMessage string) Response {
+	if err != nil {
+		return NewResponse(true, err.Error())
+	}
+	return NewResponse(false, successMessage)
 }

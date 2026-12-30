@@ -1,61 +1,61 @@
 package backend
 
 import (
-	"mcp-creator/utils/network"
+	"fmt"
 	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-func (b *Backend) CreateProject(name, path, model string, port int, LANPassword string) network.Response {
-	return b.projectManager.CreateProject(name, path, model, port, LANPassword)
+func (b *Backend) CreateProject(name, path, model string, port int, LANPassword string) (string, Response) {
+	projectUUID, err := b.projectManager.CreateProject(name, path, model, port, LANPassword)
+	b.RequestSync()
+	if err != nil {
+		return "", respond(err, "")
+	}
+	b.ReindexProject(projectUUID)
+	return projectUUID, NewResponse(false, "Project created successfully")
 }
 
-func (b *Backend) ModifyProject(UUID, attribute string, value any) network.Response {
+func (b *Backend) ModifyProject(UUID, attribute string, value any) Response {
 	if attribute == "modelUsed" {
 		attribute = "model"
 	}
-	return b.projectManager.ModifyProject(UUID, attribute, value)
+	res := respond(b.projectManager.ModifyProject(UUID, attribute, value), "modified successfully")
+	b.RequestSync()
+	return res
 }
 
 func (b *Backend) GetProjectLANPassword(UUID string) string {
-	if b.projectManager == nil {
-		return ""
-	}
 	return b.projectManager.GetProjectLANPassword(UUID)
 }
 
-func (b *Backend) DeleteProject(UUID string) network.Response {
-	return b.projectManager.DeleteProject(UUID)
+func (b *Backend) DeleteProject(UUID string) Response {
+	res := respond(b.projectManager.DeleteProject(UUID), fmt.Sprintf("Deleted project `%s` successfully", b.projectManager.ProjectName(UUID)))
+	b.RequestSync()
+	return res
 }
 
 func (b *Backend) ReindexProject(UUID string) {
-	name := UUID
-	for _, project := range b.projectManager.Projects {
-		if project.UUID == UUID {
-			name = project.Name
-			break
-		}
-	}
-	indexUpdate := b.createProgressUpdate(name, "Starting project indexing...")
+	indexUpdate := b.createProgressUpdate(b.projectManager.ProjectName(UUID), "Starting project indexing...")
 	go func() {
-		reportedError := false
-		result := b.projectManager.ReindexProject(UUID, func(status, message string, progress float32) {
+		err := b.projectManager.ReindexProject(UUID, func(status, message string, progress float32) {
 			switch status {
 			case "start":
-				indexUpdate.update(ProgressStatus.Start, message, 0)
+				indexUpdate.update(ProgressStatusStart, message, 0)
 			case "progress":
-				indexUpdate.update(ProgressStatus.Progress, message, progress)
+				indexUpdate.update(ProgressStatusProgress, message, progress)
 			case "complete":
-				indexUpdate.update(ProgressStatus.Complete, message, 1)
+				indexUpdate.update(ProgressStatusComplete, message, 1)
 			case "error":
-				indexUpdate.update(ProgressStatus.Error, message, 0)
-				reportedError = true
+				indexUpdate.update(ProgressStatusError, message, 0)
 			}
 		})
-		if result.IsErr && !reportedError {
-			indexUpdate.update(ProgressStatus.Error, result.Message, 0)
+		if err != nil {
+			indexUpdate.update(ProgressStatusError, err.Error(), 0)
 		}
+		b.RequestSync()
 	}()
 }
 
@@ -73,6 +73,25 @@ func (b *Backend) SelectDirDialog(title string) string {
 		return ""
 	}
 	return directory
+}
+
+func (b *Backend) GetProjectsSnapshot() []ProjectSummary {
+	rawProjects := b.projectManager.GetProjectsSnapshot()
+	result := make([]ProjectSummary, 0, len(rawProjects))
+	for _, project := range rawProjects {
+		result = append(result, ProjectSummary{
+			ID:           project.UUID,
+			Name:         project.Name,
+			Path:         project.Path,
+			Star:         project.Star,
+			LastModified: time.Unix(0, project.LastModified).Format(time.RFC3339),
+			Status:       frontendStatus(project.Status),
+			ModelUsed:    project.Model,
+			Port:         project.Port,
+			ExposedToLAN: project.IsExposedToLAN(),
+		})
+	}
+	return result
 }
 
 func frontendStatus(status mcpServer.StatusType) int {
