@@ -2,8 +2,8 @@ package projects
 
 import (
 	"log"
-	"mcp-creator/utils/files"
-	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"mcp-creator/engine/files"
+	mcpServer "mcp-creator/engine/projects/mcp-server"
 	"regexp"
 )
 
@@ -42,7 +42,7 @@ type project struct {
 	Name string
 
 	// metadata
-	status       mcpServer.StatusType
+	status       ProjectStatus
 	star         bool
 	lastModified int64
 
@@ -53,7 +53,7 @@ type project struct {
 	encryptedLANPassword string
 
 	// runtime
-	onStatusChange func(mcpServer.StatusType, mcpServer.StatusType)
+	onStatusChange func(ProjectStatus, ProjectStatus)
 	files          *files.Files
 	server         *mcpServer.Server
 	lanPassword    string
@@ -63,7 +63,7 @@ type project struct {
 type ProjectSnapshot struct {
 	UUID         string
 	Name         string
-	Status       mcpServer.StatusType
+	Status       ProjectStatus
 	Star         bool
 	LastModified int64
 	Path         string
@@ -106,9 +106,25 @@ type ProjectManager struct {
 	projects       []*project
 	models         []Model
 	Files          *files.Files
-	StatusChanged  func(UUID string, status mcpServer.StatusType)
+	StatusChanged  func(UUID string, status ProjectStatus)
 	LANCredentials CredentialManager
 }
+
+// just for hoisting. make sure that this is synced up with mcpServer.StatusType
+type ProjectStatus = mcpServer.StatusType
+
+const (
+	// keeping unknown as first make it the default value
+	ProjectStatusUnknown  ProjectStatus = mcpServer.StatusUnknown
+	ProjectStatusOnline   ProjectStatus = mcpServer.StatusOnline
+	ProjectStatusOffline  ProjectStatus = mcpServer.StatusOffline
+	ProjectStatusIndexing ProjectStatus = mcpServer.StatusIndexing
+	ProjectStatusError    ProjectStatus = mcpServer.StatusError
+
+	// in-between states
+	ProjectStatusStarting ProjectStatus = mcpServer.StatusStarting
+	ProjectStatusStopping ProjectStatus = mcpServer.StatusStopping
+)
 
 // --- locking helpers ---
 // stateLock guards the projects slice and the model registry.

@@ -2,10 +2,10 @@ package backend
 
 import (
 	"fmt"
-	projectUtils "mcp-creator/utils/projects"
+	engine "mcp-creator/engine/projects"
 )
 
-func (b *Backend) GetModelsSnapshot() []projectUtils.Model {
+func (b *Backend) GetModelsSnapshot() []engine.Model {
 	return b.projectManager.GetModelsSnapshot()
 }
 

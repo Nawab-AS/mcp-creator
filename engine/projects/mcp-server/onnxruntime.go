@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"mcp-creator/utils/files"
+	"mcp-creator/engine/files"
 	"os"
 	"path/filepath"
 	"runtime"

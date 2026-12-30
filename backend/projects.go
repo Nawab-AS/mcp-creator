@@ -2,7 +2,7 @@ package backend
 
 import (
 	"fmt"
-	mcpServer "mcp-creator/utils/projects/mcp-server"
+	engine "mcp-creator/engine/projects"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -94,6 +94,6 @@ func (b *Backend) GetProjectsSnapshot() []ProjectSummary {
 	return result
 }
 
-func frontendStatus(status mcpServer.StatusType) int {
+func frontendStatus(status engine.ProjectStatus) int {
 	return int(status)
 }

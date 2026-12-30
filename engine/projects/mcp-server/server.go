@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
-	"mcp-creator/utils/files"
+	"mcp-creator/engine/files"
 	"net"
 	"net/http"
 	"os"
@@ -26,7 +26,7 @@ func CreateServer(name, path, model string, port int, LANPassword string, files 
 	}
 	server := &Server{
 		// config
-		Status:      Status.Offline,
+		Status:      StatusOffline,
 		Path:        path,
 		Model:       model,
 		Port:        port,
@@ -126,25 +126,25 @@ func (s *Server) Start() error {
 		return fmt.Errorf("HTTP server is already running")
 	}
 
-	s.SetStatus(Status.Starting)
+	s.SetStatus(StatusStarting)
 	address := s.LANListenerAddress()
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
-		s.SetStatus(Status.Error)
+		s.SetStatus(StatusError)
 		return fmt.Errorf("failed to listen on %s: %w", address, err)
 	}
 
 	runner, err := createRunner(s.Model, s.files)
 	if err != nil {
 		listener.Close()
-		s.SetStatus(Status.Error)
+		s.SetStatus(StatusError)
 		return fmt.Errorf("failed to load model runner: %w", err)
 	}
 	database, err := NewVectorDB(s.dbPath, runner.outputSize)
 	if err != nil {
 		runner.Close()
 		listener.Close()
-		s.SetStatus(Status.Error)
+		s.SetStatus(StatusError)
 		return fmt.Errorf("failed to open project vector database: %w", err)
 	}
 
@@ -161,15 +161,15 @@ func (s *Server) Start() error {
 	runtime.listener = listener
 	runtime.serveDone = done
 
-	s.SetStatus(Status.Online)
+	s.SetStatus(StatusOnline)
 	go func() {
 		defer close(done)
 		err := server.Serve(listener)
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("MCP HTTP server stopped unexpectedly: %v", err)
-			s.SetStatus(Status.Error)
+			s.SetStatus(StatusError)
 		} else {
-			s.SetStatus(Status.Offline)
+			s.SetStatus(StatusOffline)
 		}
 	}()
 	return nil
@@ -194,7 +194,7 @@ func (s *Server) Stop() error {
 		}
 	}
 
-	s.SetStatus(Status.Stopping)
+	s.SetStatus(StatusStopping)
 	var stopErr error
 	if server != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -230,7 +230,7 @@ func (s *Server) Stop() error {
 	runtime.server = nil
 	runtime.listener = nil
 	runtime.serveDone = nil
-	s.SetStatus(Status.Offline)
+	s.SetStatus(StatusOffline)
 	return stopErr
 }
 
@@ -502,7 +502,7 @@ func (s *Server) IsRunning() bool {
 	}
 	s.httpRuntime.mu.Lock()
 	defer s.httpRuntime.mu.Unlock()
-	return s.httpRuntime.server != nil && s.Status != Status.Offline
+	return s.httpRuntime.server != nil && s.Status != StatusOffline
 }
 
 func (s *Server) Delete() error {

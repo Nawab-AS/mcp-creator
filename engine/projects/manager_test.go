@@ -1,19 +1,18 @@
 package projects
 
 import (
-	mcpServer "mcp-creator/utils/projects/mcp-server"
 	"testing"
 )
 
 func TestHasRunningProjects(t *testing.T) {
 	tests := []struct {
 		name    string
-		status  mcpServer.StatusType
+		status  ProjectStatus
 		wantRun bool
 	}{
-		{name: "offline", status: mcpServer.Status.Offline, wantRun: false},
-		{name: "starting", status: mcpServer.Status.Starting, wantRun: true},
-		{name: "online", status: mcpServer.Status.Online, wantRun: true},
+		{name: "offline", status: ProjectStatusOffline, wantRun: false},
+		{name: "starting", status: ProjectStatusStarting, wantRun: true},
+		{name: "online", status: ProjectStatusOnline, wantRun: true},
 	}
 
 	for _, test := range tests {

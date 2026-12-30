@@ -3,8 +3,8 @@ package projects
 import (
 	"fmt"
 	"log"
-	"mcp-creator/utils/network"
-	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"mcp-creator/engine/network"
+	mcpServer "mcp-creator/engine/projects/mcp-server"
 	"strings"
 	"uuid"
 )
@@ -88,8 +88,8 @@ func (pm *ProjectManager) findProjectLocked(UUID string) *project { // stateLock
 	return nil
 }
 
-func (pm *ProjectManager) statusChangeHandler(UUID string) func(mcpServer.StatusType, mcpServer.StatusType) {
-	return func(oldStatus, newStatus mcpServer.StatusType) {
+func (pm *ProjectManager) statusChangeHandler(UUID string) func(ProjectStatus, ProjectStatus) {
+	return func(oldStatus, newStatus ProjectStatus) {
 		if pm.StatusChanged != nil {
 			pm.StatusChanged(UUID, newStatus)
 		}
@@ -97,6 +97,13 @@ func (pm *ProjectManager) statusChangeHandler(UUID string) func(mcpServer.Status
 }
 
 // --- lifecycle ---
+func (pm *ProjectManager) LoadEngine(onProgress func(status, message string, progress float32)) error {
+	err := mcpServer.OnnxStartup(onProgress)
+	if err != nil {
+		return fmt.Errorf("starting ONNX Runtime: %w", err)
+	}
+	return nil
+}
 
 func (pm *ProjectManager) StartAllProjects() []string {
 	failures := make([]string, 0)
@@ -111,7 +118,7 @@ func (pm *ProjectManager) StartAllProjects() []string {
 func (pm *ProjectManager) HasRunningProjects() bool {
 	for _, project := range pm.projectPointers() {
 		status := project.stateSnapshot().Status
-		if status == mcpServer.Status.Online || status == mcpServer.Status.Starting {
+		if status == ProjectStatusOnline || status == ProjectStatusStarting {
 			return true
 		}
 	}

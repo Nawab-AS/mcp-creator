@@ -2,8 +2,8 @@ package projects
 
 import (
 	"fmt"
-	"mcp-creator/utils/files"
-	"mcp-creator/utils/network"
+	"mcp-creator/engine/files"
+	"mcp-creator/engine/network"
 )
 
 // Validation helpers. All of them read pm.projects and therefore must be

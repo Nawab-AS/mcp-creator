@@ -3,8 +3,7 @@ package backend
 import (
 	"context"
 	"fmt"
-	"mcp-creator/utils/projects"
-	mcpServer "mcp-creator/utils/projects/mcp-server"
+	engine "mcp-creator/engine/projects"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -12,16 +11,16 @@ import (
 type Backend struct {
 	app            *application.App
 	mainWindow     application.Window
-	projectManager projects.ProjectManager
+	projectManager engine.ProjectManager
 }
 
 func New(app *application.App) *Backend {
-	return &Backend{app: app, projectManager: *projects.CreateProjectManager()}
+	return &Backend{app: app, projectManager: *engine.CreateProjectManager()}
 }
 
 func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
 	b.registerCloseHandler()
-	b.projectManager.StatusChanged = func(UUID string, status mcpServer.StatusType) {
+	b.projectManager.StatusChanged = func(UUID string, status engine.ProjectStatus) {
 		b.app.Event.Emit("project-status", UUID, frontendStatus(status))
 		fmt.Printf("Project %s status changed to %v\n", UUID, status)
 	}
@@ -35,7 +34,7 @@ func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions
 
 func (b *Backend) startRuntimeAndProjects() {
 	onnxUpdate := b.createProgressUpdate("ONNX Runtime", "Starting...")
-	err := mcpServer.OnnxStartup(func(status, message string, progress float32) {
+	err := b.projectManager.LoadEngine(func(status, message string, progress float32) {
 		switch status { // ignore complete status
 		case "start":
 			onnxUpdate.update(ProgressStatusStart, message, 0)

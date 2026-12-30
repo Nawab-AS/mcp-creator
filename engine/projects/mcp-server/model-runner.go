@@ -2,7 +2,7 @@ package mcpServer
 
 import (
 	"fmt"
-	"mcp-creator/utils/files"
+	"mcp-creator/engine/files"
 	"path/filepath"
 	"strings"
 	"sync"

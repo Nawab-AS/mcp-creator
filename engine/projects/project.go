@@ -2,8 +2,8 @@ package projects
 
 import (
 	"fmt"
-	"mcp-creator/utils/files"
-	mcpServer "mcp-creator/utils/projects/mcp-server"
+	"mcp-creator/engine/files"
+	mcpServer "mcp-creator/engine/projects/mcp-server"
 )
 
 var now = mcpServer.Now
@@ -11,7 +11,7 @@ var now = mcpServer.Now
 // newProject builds a project and its MCP server. The server reports status
 // changes through project.setStatus, which is safe to pass before the server
 // is attached because it only touches the project's own state.
-func newProject(config projectConfig, fileManager *files.Files, onStatusChange func(mcpServer.StatusType, mcpServer.StatusType)) (*project, error) {
+func newProject(config projectConfig, fileManager *files.Files, onStatusChange func(ProjectStatus, ProjectStatus)) (*project, error) {
 	if fileManager == nil {
 		return nil, fmt.Errorf("file manager is not initialized")
 	}
@@ -19,7 +19,7 @@ func newProject(config projectConfig, fileManager *files.Files, onStatusChange f
 	project := &project{
 		UUID:                 config.UUID,
 		Name:                 config.Name,
-		status:               mcpServer.Status.Offline,
+		status:               ProjectStatusOffline,
 		star:                 config.Star,
 		lastModified:         config.LastModified,
 		path:                 config.Path,
@@ -124,7 +124,7 @@ func (p *project) touch() {
 // setStatus stores a server status transition and forwards it to the manager.
 // Called from server goroutines; must never call back into the server while
 // holding the state lock (see snapshot for the lock-ordering rule).
-func (p *project) setStatus(from, to mcpServer.StatusType) {
+func (p *project) setStatus(from, to ProjectStatus) {
 	lock := p.stateLock()
 	p.status = to
 	lock.Unlock()
