@@ -2,6 +2,8 @@ package engine
 
 import (
 	"testing"
+
+	mcpServer "mcp-creator/engine/projects/mcp-server"
 )
 
 func TestHasRunningProjects(t *testing.T) {
@@ -10,9 +12,9 @@ func TestHasRunningProjects(t *testing.T) {
 		status  ProjectStatusType
 		wantRun bool
 	}{
-		{name: "offline", status: ProjectStatus["Offline"], wantRun: false},
-		{name: "starting", status: ProjectStatus["Starting"], wantRun: true},
-		{name: "online", status: ProjectStatus["Online"], wantRun: true},
+		{name: "offline", status: mcpServer.StatusOffline, wantRun: false},
+		{name: "starting", status: mcpServer.StatusStarting, wantRun: true},
+		{name: "online", status: mcpServer.StatusOnline, wantRun: true},
 	}
 
 	for _, test := range tests {

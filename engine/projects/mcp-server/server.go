@@ -389,16 +389,16 @@ func (s *Server) ProjectModified(path string) (bool, error) {
 	return modified, err
 }
 
-func (s *Server) IndexDirectory(onProgressRaw func(string, string, float32)) (returnErr error) {
-	onProgress := func(status, message string, progress float32) {
+func (s *Server) IndexDirectory(onProgressRaw func(PhaseType, string, float32)) (returnErr error) {
+	onProgress := func(status PhaseType, message string, progress float32) {
 		if onProgressRaw != nil {
 			onProgressRaw(status, message, progress)
 		}
 	}
-	onProgress("start", "Scanning project files", 0)
+	onProgress(PhaseStart, "Scanning project files", 0)
 	defer func() {
 		if returnErr != nil {
-			onProgress("error", returnErr.Error(), 0)
+				onProgress(PhaseError, returnErr.Error(), 0)
 		}
 	}()
 
@@ -450,7 +450,7 @@ func (s *Server) IndexDirectory(onProgressRaw func(string, string, float32)) (re
 			if workTotal > 0 {
 				progress = float32(workDone) / float32(workTotal)
 			}
-			onProgress("progress", message, progress)
+				onProgress(PhaseProgress, message, progress)
 		}
 
 		for _, item := range pending {
@@ -492,7 +492,7 @@ func (s *Server) IndexDirectory(onProgressRaw func(string, string, float32)) (re
 	if err != nil {
 		return err
 	}
-	onProgress("complete", "Project indexing complete", 1)
+	onProgress(PhaseComplete, "Project indexing complete", 1)
 	return nil
 }
 

@@ -6,11 +6,11 @@ type ProjectSummary struct {
 	Path         string `json:"path"`
 	Star         bool   `json:"star"`
 	LastModified string `json:"lastModified"`
-	Status       int    `json:"status"`
-	StatusLabel  string `json:"statusLabel"`
+	Status       string `json:"status"`
 	ModelUsed    string `json:"modelUsed"`
 	Port         int    `json:"port"`
 	ExposedToLAN bool   `json:"exposedToLAN"`
+	IsRunning    bool   `json:"isRunning"`
 }
 
 func (b *Backend) CopyToClipboard(text string) {

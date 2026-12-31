@@ -1,6 +1,6 @@
 package network
 
-// utils/network/main.go - aggregator for all network utils
+// engine/network/main.go - aggregator for all network utils
 
 const MinPort, MaxPort = 1024, 49150
 

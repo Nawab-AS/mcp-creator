@@ -21,7 +21,7 @@ func New(app *application.App) *Backend {
 func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
 	b.registerCloseHandler()
 	b.projectManager.StatusChanged = func(UUID string, status engine.ProjectStatusType) {
-		b.app.Event.Emit("project-status", UUID, frontendStatusLabel(status))
+		b.app.Event.Emit("project-status", UUID, string(status))
 		fmt.Printf("Project %s status changed to %v\n", UUID, status)
 	}
 	if err := b.projectManager.LoadFromDisk(); err != nil {
@@ -33,25 +33,13 @@ func (b *Backend) ServiceStartup(_ context.Context, _ application.ServiceOptions
 }
 
 func (b *Backend) startRuntimeAndProjects() {
-	onnxUpdate := b.createProgressUpdate("ONNX Runtime", "Starting...")
-	err := b.projectManager.LoadEngine(func(status, message string, progress float32) {
-		switch status { // ignore complete status
-		case "start":
-			onnxUpdate.update(ProgressStatusStart, message, 0)
+	onnxUpdate := b.createProgressUpdate("ONNX Runtime")
 
-		case "progress":
-			onnxUpdate.update(ProgressStatusProgress, message, progress)
-
-		case "error":
-			onnxUpdate.update(ProgressStatusError, message, 0)
-		}
-	})
+	err := b.projectManager.StartRuntime(onnxUpdate.Updater())
 	if err != nil {
 		b.showInfoDialog(err.Error())
 		return
 	}
-
-	onnxUpdate.update(ProgressStatusComplete, "ONNX Runtime started", 1)
 
 	if failures := b.projectManager.StartAllProjects(); len(failures) > 0 {
 		errorText := "Error starting saved projects: \n"

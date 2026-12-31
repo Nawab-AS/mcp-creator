@@ -38,24 +38,14 @@ func (b *Backend) DeleteProject(UUID string) Response {
 }
 
 func (b *Backend) ReindexProject(UUID string) {
-	indexUpdate := b.createProgressUpdate(b.projectManager.ProjectName(UUID), "Starting project indexing...")
+	indexUpdate := b.createProgressUpdate(b.projectManager.ProjectName(UUID))
+
 	go func() {
-		err := b.projectManager.ReindexProject(UUID, func(status, message string, progress float32) {
-			switch status {
-			case "start":
-				indexUpdate.update(ProgressStatusStart, message, 0)
-			case "progress":
-				indexUpdate.update(ProgressStatusProgress, message, progress)
-			case "complete":
-				indexUpdate.update(ProgressStatusComplete, message, 1)
-			case "error":
-				indexUpdate.update(ProgressStatusError, message, 0)
-			}
-		})
+		err := b.projectManager.ReindexProject(UUID, indexUpdate.Updater())
 		if err != nil {
-			indexUpdate.update(ProgressStatusError, err.Error(), 0)
+			indexUpdate.update(engine.PhaseError, err.Error(), 0)
 		}
-		b.RequestSync()
+		indexUpdate.RequestSync()
 	}()
 }
 
@@ -85,20 +75,12 @@ func (b *Backend) GetProjectsSnapshot() []ProjectSummary {
 			Path:         project.Path,
 			Star:         project.Star,
 			LastModified: time.Unix(0, project.LastModified).Format(time.RFC3339),
-			StatusLabel:  frontendStatusLabel(project.Status),
+			Status:       string(project.Status),
 			ModelUsed:    project.Model,
 			Port:         project.Port,
 			ExposedToLAN: project.IsExposedToLAN(),
+			IsRunning:    project.IsRunning(),
 		})
 	}
 	return result
-}
-
-func frontendStatusLabel(status engine.ProjectStatusType) string {
-	for label, value := range engine.ProjectStatus {
-		if value == status {
-			return label
-		}
-	}
-	return "Unknown"
 }

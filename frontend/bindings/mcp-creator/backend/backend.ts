@@ -81,8 +81,8 @@ export function ReindexProject(UUID: string): $CancellablePromise<void> {
     return $Call.ByID(436408551, UUID);
 }
 
-export function RequestSync(...idempodencyKeyRaw: string[]): $CancellablePromise<void> {
-    return $Call.ByID(1340731951, idempodencyKeyRaw);
+export function RequestSync(): $CancellablePromise<void> {
+    return $Call.ByID(1340731951);
 }
 
 export function SelectDirDialog(title: string): $CancellablePromise<string> {

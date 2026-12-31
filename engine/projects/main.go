@@ -7,7 +7,7 @@ import (
 	"regexp"
 )
 
-// utils/projects/main.go - aggregator for all projects utils
+// engine/projects/main.go - aggregator for all project utils
 
 var projectNamePattern = regexp.MustCompile(`^[A-Za-z0-9 \._-]{5,128}$`)
 
@@ -70,11 +70,18 @@ type ProjectSnapshot struct {
 	Model        string
 	Port         int
 
+	// live runtime fields, only populated by project.snapshot()
 	exposedToLAN bool
+	running      bool
 }
 
 func (snapshot ProjectSnapshot) IsExposedToLAN() bool {
 	return snapshot.exposedToLAN
+}
+
+// IsRunning reports whether the project's MCP server is currently serving.
+func (snapshot ProjectSnapshot) IsRunning() bool {
+	return snapshot.running
 }
 
 // projectRecord is the on-disk representation of a project's persistent config.
@@ -110,19 +117,26 @@ type ProjectManager struct {
 	LANCredentials CredentialManager
 }
 
-// just for hoisting. make sure that this is synced up with mcpServer.StatusType
+// ProjectStatusType mirrors mcpServer.StatusType so callers can compare
+// statuses without depending on the internal mcp-server package.
 type ProjectStatusType = mcpServer.StatusType
 
-var ProjectStatus = map[string]ProjectStatusType{
-	"Unknown":  mcpServer.StatusUnknown,
-	"Online":   mcpServer.StatusOnline,
-	"Offline":  mcpServer.StatusOffline,
-	"Indexing": mcpServer.StatusIndexing,
-	"Error":    mcpServer.StatusError,
+// ProjectPhase mirrors mcpServer.PhaseType, the coarse stage of a
+// long-running operation (runtime startup, indexing, model downloads).
+type ProjectPhase = mcpServer.PhaseType
 
-	// in-between states
-	"Starting": mcpServer.StatusStarting,
-	"Stopping": mcpServer.StatusStopping,
+// Phase values mirrored for callers that should not depend on the
+// internal mcp-server package.
+const (
+	PhaseStart    = mcpServer.PhaseStart
+	PhaseProgress = mcpServer.PhaseProgress
+	PhaseComplete = mcpServer.PhaseComplete
+	PhaseError    = mcpServer.PhaseError
+)
+
+// NormalizeProjectPhase maps a raw phase string onto a known ProjectPhase.
+func NormalizeProjectPhase(raw string) ProjectPhase {
+	return mcpServer.NormalizePhase(raw)
 }
 
 // --- locking helpers ---

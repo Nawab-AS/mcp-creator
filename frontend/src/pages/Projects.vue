@@ -1,49 +1,31 @@
 <script setup lang="ts">
-import { ref, onBeforeUnmount, onMounted, toRaw, watch } from 'vue'
+import { ref, type Ref, toRefs, computed, toRaw, watch } from 'vue'
 import { SideModal } from '../components'
+import { type SyncedSettings, isModelInstalled } from './SyncedSettings.ts'
 
-import { Events } from '@wailsio/runtime'
-import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetModels, GetProjectLANPassword, GetProjects, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../bindings/mcp-creator/backend/backend.js'
+import { CreateProject, DeleteProject as DeleteProjectFunc, GetAvailablePort, GetProjectLANPassword, ModifyProject, ReindexProject as ReindexProjectFunc, SelectDirDialog } from '../../bindings/mcp-creator/backend/backend'
 import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models.js'
 
-const projects = ref<ProjectSummary[]>([])
-const models = ref<string[]>([])
+const syncedSettings: Ref<SyncedSettings> = defineModel<SyncedSettings>('syncedSettings', { required: true })
+const { projects, models } = toRefs(syncedSettings.value)
 
-onMounted(async () => await refreshProjects())
-
-async function refreshProjects() {
-    projects.value = await GetProjects()
-    await refreshModels()
-    projects.value.sort((a, b) => {
-        if (a.star && !b.star) return -1
-        if (!a.star && b.star) return 1
-        return a.name.localeCompare(b.name)
-    })
-}
-
-async function refreshModels() {
-    models.value = (await GetModels()).filter(m => m.installed).map(m => m.name)
-}
-
-const unsubscribeModelEvents = [
-    Events.On("completed", event => {
-        const [operation] = event.data as [string, string]
-        if (operation === "model-download" || operation === "model-delete") {
-            void refreshModels()
+const installedModels = computed(() => {
+    let temp: string[] = []
+    for (const [name, model] of models.value) {
+        if (isModelInstalled(model)) {
+            temp.push(name)
         }
-    }),
-]
-
-onBeforeUnmount(() => {
-    unsubscribeModelEvents.forEach((unsubscribe) => unsubscribe())
+    }
+    return temp
 })
+
 
 function friendlyDate(dateString: string) {
     const date = new Date(dateString)
     const now = new Date()
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
 
-    if (diffInSeconds < 60) {
+    if (diffInSeconds <= 60) {
         return `Less than a minute ago`
     } else if (diffInSeconds < 60*60) {
         return `${Math.floor(diffInSeconds / 60)} minutes ago`
@@ -80,26 +62,26 @@ const settingsModal = ref<{
     LANPassword: '',
 })
 
+
+// resets error message when a field is modified
 watch(
-    () =>  settingsModal.value.type !== 'Modify' ?  settingsModal.value.modified : null,
+    () =>  settingsModal.value.type !== null ?  settingsModal.value.modified : null,
     () => { settingsModal.value.error = '' },
     { deep: true }
 )
 
-
-async function toggleStar(projectID: string) {
-    const project = projects.value.find(p => p.id === projectID)
-    if (!project) return
-
-    project.star = !project.star
-    const result = await ModifyProject(projectID, 'star', project.star)
-    if (result.IsErr) {
-        project.star = !project.star // revert change
-        return console.error(`Failed to modify project: ${result.Message}`)
-    }
+function getProject(projectID: string): ProjectSummary | undefined {
+    return projects.value.find(p => p.id === projectID)
 }
 
-async function openSettingsModal(type: typeof settingsModal.value.type, projectID?: string) {
+async function toggleStar(projectID: string) {
+    const project = getProject(projectID)
+    if (!project) return
+
+    await ModifyProject(projectID, 'star', !project.star)
+}
+
+async function openSettingsModal(type: "Modify" | "Create", projectID?: string) {
     if (type === 'Modify') {
         if (!projectID) return console.error('Project ID is required for modifying a project')
         const project = projects.value.find(p => p.id === projectID) as ProjectSummary | undefined
@@ -118,7 +100,6 @@ async function openSettingsModal(type: typeof settingsModal.value.type, projectI
             LANEnabled: !!LANPassword,
             LANPassword: LANPassword || '',
         }
-        
 
     } else if (type === 'Create') {
         settingsModal.value = {
@@ -140,32 +121,18 @@ async function openSettingsModal(type: typeof settingsModal.value.type, projectI
             LANEnabled: false,
             LANPassword: '',
         }
-    } else {
-        console.error(`Invalid modal type: ${type}`)
     }
 }
 
 async function onSettingsModalClose(cancelled: boolean, forceOpen: () => void): Promise<void> {
     const activeModal = settingsModal.value
-    const resetSettingsModal = () => {
-        settingsModal.value = {
-            open: false,
-            type: null,
-            saving: false,
-            error: '',
-            LANEnabled: false,
-            LANPassword: '',
-        }
-    }
 
-    if (cancelled) {
-        resetSettingsModal()
+    if (cancelled || !activeModal.open || !activeModal.type) {
         return
     }
 
-    if (!activeModal.open || activeModal.saving || activeModal.type === null) {
-        forceOpen()
-        return
+    if (activeModal.saving) {
+        return forceOpen()
     }
 
     activeModal.saving = true
@@ -179,7 +146,7 @@ async function onSettingsModalClose(cancelled: boolean, forceOpen: () => void): 
 
     try {
         if (activeModal.type === 'Create') {
-            const response = await CreateProject(
+            const [_, response] = await CreateProject(
                 activeModal.modified.name,
                 activeModal.modified.path,
                 activeModal.modified.modelUsed,
@@ -199,16 +166,16 @@ async function onSettingsModalClose(cancelled: boolean, forceOpen: () => void): 
         } else if (activeModal.type === 'Modify') {
             const project = projects.value.find(p => p.id === activeModal.modified.id)
 
-            if (!project) { // unlikely but just in case
+            if (!project) { // unlikely but just in case + typescript yells at me if I remove it
                 activeModal.open = false
                 return
             }
 
             const properties: Array<[string, string | number | boolean]> = [
-                ['name', project.name],
-                ['star', project.star],
-                ['model', project.modelUsed],
-                ['port', project.port],
+                ['name', activeModal.modified.name],
+                ['star', activeModal.modified.star],
+                ['model', activeModal.modified.modelUsed],
+                ['port', activeModal.modified.port],
                 ['LANPassword', LANPassword],
             ]
             
@@ -228,7 +195,6 @@ async function onSettingsModalClose(cancelled: boolean, forceOpen: () => void): 
             activeModal.open = false
         }
     } finally {
-        await refreshProjects()
         activeModal.saving = false
     }
 }
@@ -243,7 +209,7 @@ async function selectProjectDirectory(title: string) {
 }
 
 async function DeleteProject(projectID: string) {
-    const project = projects.value.find(item => item.id === projectID)
+    const project = getProject(projectID)
     if (!project) return console.error(`Project with ID ${projectID} not found`)
 
     const result = await DeleteProjectFunc(project.id)
@@ -252,14 +218,12 @@ async function DeleteProject(projectID: string) {
         return
     }
     settingsModal.value.open = false
-    await refreshProjects()
 }
 
 async function ReindexProject(projectID: string) { // TODO: review
     settingsModal.value.open = false
-    const project = projects.value.find(item => item.id === projectID)
+    const project = getProject(projectID)
     if (project) ReindexProjectFunc(project.id)
-    await refreshProjects()
 }
 
 </script>
@@ -269,7 +233,7 @@ async function ReindexProject(projectID: string) { // TODO: review
         <div id="header">
             <h1>Projects</h1>
             <span id="buttons">
-                <button class="create" @click="openSettingsModal('Create')" :disabled="models.length === 0">Create</button>
+                <button class="create" @click="openSettingsModal('Create')" :disabled="installedModels.length === 0">Create</button>
             </span>
         </div>
 
@@ -313,7 +277,7 @@ async function ReindexProject(projectID: string) { // TODO: review
         </table>
         <p v-if="projects.length === 0" id="no-projects">
             <br><br>
-            <span v-if="models.length === 0">You can't create a project without downloading a model first!<br>Head over to the models page to download one.</span>
+            <span v-if="installedModels.length === 0">You can't create a project without downloading a model first!<br>Head over to the models page to download one.</span>
             <span v-else>No projects (yet)<br />You should create one!</span>
         </p>
 
@@ -342,7 +306,7 @@ async function ReindexProject(projectID: string) { // TODO: review
                     <label for="project-model">Model</label>
                     <select v-model="settingsModal.modified.modelUsed">
                         <option default value="" disabled>Select a model</option>
-                        <option v-for="model in models" :key="model" :value="model">{{ model }}</option>
+                        <option v-for="model in installedModels" :key="model" :value="model">{{ model }}</option>
                     </select>
                 </div>
                 <p class="error" v-if="settingsModal.error.startsWith('model: ')">{{ settingsModal.error.slice('model: '.length) }}</p>

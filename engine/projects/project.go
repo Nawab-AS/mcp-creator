@@ -19,7 +19,7 @@ func newProject(config projectConfig, fileManager *files.Files, onStatusChange f
 	project := &project{
 		UUID:                 config.UUID,
 		Name:                 config.Name,
-		status:               ProjectStatus["Offline"],
+		status:               mcpServer.StatusOffline,
 		star:                 config.Star,
 		lastModified:         config.LastModified,
 		path:                 config.Path,
@@ -57,7 +57,8 @@ func (p *project) stateSnapshot() ProjectSnapshot {
 	}
 }
 
-// snapshot returns the point-in-time state including live LAN exposure.
+// snapshot returns the point-in-time state including live runtime values
+// (LAN exposure, server running). Only this method may query the server.
 func (p *project) snapshot() ProjectSnapshot {
 	// Query the server before taking the state lock: server status callbacks
 	// acquire it, so holding it across server calls would risk lock inversion.
@@ -75,6 +76,7 @@ func (p *project) snapshot() ProjectSnapshot {
 		Model:        p.model,
 		Port:         p.port,
 		exposedToLAN: p.encryptedLANPassword != "" && running,
+		running:      running,
 	}
 }
 
@@ -125,9 +127,15 @@ func (p *project) touch() {
 // Called from server goroutines; must never call back into the server while
 // holding the state lock (see snapshot for the lock-ordering rule).
 func (p *project) setStatus(from, to ProjectStatusType) {
+	to = mcpServer.NormalizeStatus(string(to))
+
 	lock := p.stateLock()
 	p.status = to
 	lock.Unlock()
+
+	if from == to {
+		return
+	}
 
 	if p.onStatusChange != nil {
 		p.onStatusChange(from, to)
@@ -162,7 +170,7 @@ func (p *project) stopLocked() error { // opLock must be held
 	return nil
 }
 
-func (p *project) index(onProgress func(string, string, float32)) error {
+func (p *project) index(onProgress func(status mcpServer.PhaseType, message string, progress float32)) error {
 	lock := p.opLock()
 	defer lock.Unlock()
 

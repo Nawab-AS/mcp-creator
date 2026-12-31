@@ -63,8 +63,7 @@ export class ProgressUpdate {
     "name": string;
     "message": string;
     "progress": number;
-    "status": number;
-    "statusLabel": string;
+    "status": string;
     "isComplete": boolean;
     "isError": boolean;
 
@@ -83,10 +82,7 @@ export class ProgressUpdate {
             this["progress"] = 0;
         }
         if (!("status" in $$source)) {
-            this["status"] = 0;
-        }
-        if (!("statusLabel" in $$source)) {
-            this["statusLabel"] = "";
+            this["status"] = "";
         }
         if (!("isComplete" in $$source)) {
             this["isComplete"] = false;
@@ -113,11 +109,11 @@ export class ProjectSummary {
     "path": string;
     "star": boolean;
     "lastModified": string;
-    "status": number;
-    "statusLabel": string;
+    "status": string;
     "modelUsed": string;
     "port": number;
     "exposedToLAN": boolean;
+    "isRunning": boolean;
 
     /** Creates a new ProjectSummary instance. */
     constructor($$source: Partial<ProjectSummary> = {}) {
@@ -137,10 +133,7 @@ export class ProjectSummary {
             this["lastModified"] = "";
         }
         if (!("status" in $$source)) {
-            this["status"] = 0;
-        }
-        if (!("statusLabel" in $$source)) {
-            this["statusLabel"] = "";
+            this["status"] = "";
         }
         if (!("modelUsed" in $$source)) {
             this["modelUsed"] = "";
@@ -150,6 +143,9 @@ export class ProjectSummary {
         }
         if (!("exposedToLAN" in $$source)) {
             this["exposedToLAN"] = false;
+        }
+        if (!("isRunning" in $$source)) {
+            this["isRunning"] = false;
         }
 
         Object.assign(this, $$source);

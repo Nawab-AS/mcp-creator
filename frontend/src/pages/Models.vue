@@ -1,146 +1,74 @@
 <script setup lang="ts">
-import { Events } from "@wailsio/runtime";
-
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, toRefs, watch } from 'vue'
 import { Selector } from '../components'
+import type { SyncedSettings, ModelInfo } from "./SyncedSettings.ts"
+import { DeleteModel, DownloadModel } from '../../bindings/mcp-creator/backend/backend.js'
 
-// backend importss
-import { DeleteModel, DownloadModel, GetModels, GetProjects } from '../../bindings/mcp-creator/backend/backend.js'
-import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models.js'
-import type { Model } from '../../bindings/mcp-creator/utils/projects/models.js'
+const syncedSettings = defineModel<SyncedSettings>('syncedSettings', { required: true })
+const { models } = toRefs(syncedSettings.value)
+const shownModels = ref<Map<string, boolean>>(new Map())
 
-type ModelState = "Downloading" | "Deleting" | "Available" | "Installed"
-type ModelFilter = "Available" | "Installed"
-type ProgressUpdate = {
-    name: string
-    message: string
-    status: number
-}
-
-const models = ref<Model[]>([])
-const projects = ref<ProjectSummary[]>([])
-const bufferedModels = ref(new Map<string, ModelState>())
-const activeOperations = ref(new Map<string, "download" | "delete">())
-const activeActions = ref(new Set<string>())
-const pinnedFilters = ref(new Map<string, ModelFilter>())
-const eventCleanups: Array<() => void> = []
+// enforce that the filter is a subset of the model statuses
+const filterOptions = [
+    'Available',
+    'Installed',
+    'In Use'
+] as const satisfies ModelInfo["status"][]
+type ModelFilter = typeof filterOptions[number]
 const filter = ref<ModelFilter>("Available")
-const isRefreshing = ref(false)
-const refreshError = ref("")
-let refreshVersion = 0
 
-async function refreshModels(): Promise<boolean> {
-    const version = ++refreshVersion
-    isRefreshing.value = true
-    try {
-        const [updatedModels, updatedProjects] = await Promise.all([GetModels(), GetProjects()])
-        if (version !== refreshVersion) return false
-        models.value = updatedModels
-        projects.value = updatedProjects
-        refreshError.value = ""
-        return true
-    } catch (error) {
-        if (version === refreshVersion) {
-            refreshError.value = "Could not refresh model availability. Please try again."
-            console.error("Failed to refresh models and projects:", error)
-        }
-        return false
-    } finally {
-        if (version === refreshVersion) isRefreshing.value = false
+const numInstalledModels = computed(() => {
+    let count = 0
+    for (const [_, model] of models.value) {
+        if (isInstalled(model)) count++
     }
-}
-
-function onProgressUpdate(event: { data: unknown }) {
-    const payload = event.data as unknown
-    const update = (Array.isArray(payload) ? payload[0] : payload) as ProgressUpdate | undefined
-    if (!update || typeof update.name !== "string" || typeof update.message !== "string" ||
-        typeof update.status !== "number") return
-    if (!models.value.some((model) => model.name === update.name)) return
-
-    if (update.message.startsWith("Downloading")) {
-        activeOperations.value.set(update.name, "download")
-        activeActions.value.add(update.name)
-        if (!pinnedFilters.value.has(update.name)) pinnedFilters.value.set(update.name, filter.value)
-        bufferedModels.value.set(update.name, "Downloading")
-        return
-    }
-    if (update.message.startsWith("Deleting")) {
-        activeOperations.value.set(update.name, "delete")
-        activeActions.value.add(update.name)
-        if (!pinnedFilters.value.has(update.name)) pinnedFilters.value.set(update.name, filter.value)
-        bufferedModels.value.set(update.name, "Deleting")
-        return
-    }
-    if (update.status === 0 || update.status === 1) return
-
-    const operation = activeOperations.value.get(update.name)
-    if (!operation) return
-
-    activeActions.value.delete(update.name)
-    activeOperations.value.delete(update.name)
-    if (update.status === 2) {
-        bufferedModels.value.set(update.name, operation === "download" ? "Installed" : "Available")
-        void refreshModels()
-    } else if (update.status === 3) {
-        bufferedModels.value.delete(update.name)
-        pinnedFilters.value.delete(update.name)
-        void refreshModels()
-    }
-}
-
-onMounted(() => {
-    eventCleanups.push(Events.On("progress-update", onProgressUpdate))
-    void refreshModels()
+    return count
 })
 
-onUnmounted(() => eventCleanups.forEach((cleanup) => cleanup()))
-
-function isInstalled(model: Model): boolean {
-    const state = bufferedModels.value.get(model.name)
-    if (state === "Installed" || state === "Deleting") return true
-    if (state === "Available" || state === "Downloading") return false
-    return model.installed
+function classifyModel(model: ModelInfo): ModelFilter | null {
+    const status = model.status
+    if (status === "In Use") return "In Use"
+    if (status === "Available" || status === "Downloading") return "Available"
+    if (status === "Installed" || status === "Deleting") return "Installed"
+    
+    // unknown status
+    console.warn(`Model ${model.name} has an unknown status: ${status}`)
+    return null
 }
 
-function isInUse(modelName: string): boolean {
-    return projects.value.some((project) => project.modelUsed === modelName)
+function isInstalled(model: ModelInfo): boolean {
+    return classifyModel(model) === "Installed"
 }
 
-const visibleModels = computed(() => models.value.filter((item) =>
-    pinnedFilters.value.get(item.name) === filter.value ||
-    isInstalled(item) === (filter.value === "Installed")
-))
+// re-classify when the filter changes OR when the models themselves change
+// (otherwise new/completed models would not appear until the filter is touched)
+watch([filter, models], ([newFilter]) => {
+    shownModels.value.clear()
+    for (const [_, model] of models.value) {
+        const modelClassification = classifyModel(model)
+        if (!modelClassification) continue // skip unknown status
 
-watch(filter, async () => {
-    if (!await refreshModels()) return
-    for (const modelName of bufferedModels.value.keys()) {
-        if (!activeActions.value.has(modelName)) bufferedModels.value.delete(modelName)
+        shownModels.value.set(model.name, modelClassification === newFilter)
     }
-    pinnedFilters.value.clear()
+}, { immediate: true }) // run immediately to initialize shownModels
+
+const numShownModels = computed(() => {
+    let count = 0
+    for (const shown of shownModels.value.values()) {
+        if (shown) count++
+    }
+    return count
 })
 
 async function modifyModel(name: string) {
-    const model = models.value.find((item) => item.name === name)
-    if (!model || isRefreshing.value || activeActions.value.has(name)) return
+    const model = models.value.get(name)
+    if (!model || model.status.endsWith("ing") || model.status === "In Use") return
 
     const installed = isInstalled(model)
-    if (installed && isInUse(name)) return
-
-    const operation = installed ? "delete" : "download"
-    activeOperations.value.set(name, operation)
-    activeActions.value.add(name)
-    pinnedFilters.value.set(name, filter.value)
-    bufferedModels.value.set(name, operation === "delete" ? "Deleting" : "Downloading")
-
     try {
-        if (operation === "delete") await DeleteModel(name)
+        if (installed) await DeleteModel(name)
         else await DownloadModel(name)
     } catch (error) {
-        activeOperations.value.delete(name)
-        activeActions.value.delete(name)
-        bufferedModels.value.delete(name)
-        pinnedFilters.value.delete(name)
-        refreshError.value = "Could not start the model action. Please try again."
         console.error(`Failed to start model action for ${name}:`, error)
     }
 }
@@ -152,37 +80,38 @@ async function modifyModel(name: string) {
             <h1>Models</h1>
             <!-- <span>
                 <button>Import</button>
+                TODO: implement import custom model functionality
             </span> -->
         </div>
-        <Selector :options="['Available', 'Installed']" v-model="filter"/>
-        <p v-if="refreshError" class="model-error" role="alert">{{ refreshError }}</p>
-        <div id="model-list" :class="{ empty: visibleModels.length === 0 }">
-            <div
-                v-for="m in visibleModels"
-                :key="m.name"
-                class="model-card"
-            >
-                <h3>{{ m.name }}</h3>
-                <p>{{ m.description }}</p>
-                <div class="model-meta">
-                    <code v-if="m.size_mb">{{ m.size_mb }} MB</code>
-                    <button
-                        class="model-action"
-                        :class="{ destructive: isInstalled(m) }"
-                        @click="modifyModel(m.name)"
-                        :disabled="isRefreshing || activeActions.has(m.name) || (isInstalled(m) && isInUse(m.name))"
-                        :title="isInstalled(m) && isInUse(m.name) ? 'A project is using this model' : undefined"
-                    >
-                        <span v-if="activeActions.has(m.name)">{{ bufferedModels.get(m.name) }}...</span>
-                        <span v-else>{{ isInstalled(m) ? 'Delete' : 'Install' }}</span>
-                    </button>
+        <Selector :options="filterOptions" v-model="filter"/>
+        <div id="model-list" :class="{ empty: numShownModels === 0 }">
+            <template v-for="[name, model] in models" :key="name">
+                <div class="model-card" v-if="shownModels.get(name)">
+                    <h3>{{ model.name }}</h3>
+                    <p>{{ model.description }}</p>
+                    <div class="model-meta">
+                        <code>{{ model.size_mb }} MB</code>
+                        <button
+                            class="model-action"
+                            :class="{ destructive: isInstalled(model) }"
+                            @click="modifyModel(model.name)"
+                            :disabled="model.status === 'In Use' || model.status.endsWith('ing')"
+                        >
+                            <span v-if="model.status.endsWith('ing')">{{ model.status }}...</span>
+                            <span v-else>{{ isInstalled(model) ? 'Delete' : 'Install' }}</span>
+                        </button>
+                    </div>
                 </div>
-            </div>
-            <p v-if="visibleModels.length === 0" class="no-models">
-                <span v-if="filter === 'Installed'">No models installed...<br />Try installing one!</span>
-                <span v-if="filter === 'Available'">Wow!<br />You actually downloaded all available models.</span>
-            </p>
+            </template>
         </div>
+        <p v-if="numShownModels === 0" class="no-models">
+            <span v-if="filter === 'Installed'">No models installed...<br />Try installing one!</span>
+            <span v-if="filter === 'Available'">Wow!<br />You actually downloaded all available models.</span>
+            <span v-if="filter === 'In Use'">
+                <span v-if="numInstalledModels === 0">You can't use models if you haven't installed any!<br />Install one and create a project first!</span>
+                <span v-else>No models are currently in use...<br />Try creating a project!</span>
+            </span>
+        </p>
     </div>
 </template>
 
@@ -352,11 +281,6 @@ async function modifyModel(name: string) {
     background-color: #3c3c3c;
     color: #9b9b9b;
     cursor: not-allowed;
-}
-
-.model-error {
-    margin: 0 1rem;
-    color: #ff8a8a;
 }
 
 @media (max-width: 35rem) {

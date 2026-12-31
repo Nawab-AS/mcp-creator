@@ -8,25 +8,25 @@ import (
 	"os"
 )
 
-// aggregator for all utils
+// aggregator for engine
 
-type Utils struct {
+type Engine struct {
 	Files          *files.Files
 	Network        *network.Network // TODO: check if network needs to  to be exposed
 	ProjectManager *engine.ProjectManager
 }
 
-func Init() *Utils {
-	utils := &Utils{
+func Init() *Engine {
+	Engine := &Engine{
 		Files:   &files.Files{},
 		Network: &network.Network{},
 	}
-	utils.ProjectManager = engine.CreateProjectManager(utils.Files)
+	Engine.ProjectManager = engine.CreateProjectManager(Engine.Files)
 
-	return utils
+	return Engine
 }
 
-func (u *Utils) Uninstall() error {
+func (u *Engine) Uninstall() error {
 	if err := os.RemoveAll(u.Files.GetStoragePath()); err != nil {
 		fmt.Printf("Error removing config directory: %v\n", err)
 		return err

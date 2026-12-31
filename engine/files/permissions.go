@@ -2,16 +2,21 @@ package files
 
 import "os"
 
-// permissions.go - File permission utility functions
-// Example usage:
-//
-//	func someFunction() {
-//		mode := "dir" or "file" or "script"
-//		permissions := files.GetPermissions("dir", true)
-//		fmt.Printf("Permissions for sensitive directory: %o\n", permissions)
-//	}
+// FileType is the kind of filesystem entry a permission set applies to.
+type FileType string
 
-func (f *Files) GetPermissions(filetype string, sensitive bool) os.FileMode {
+const (
+	FileDir    FileType = "dir"
+	FileFile   FileType = "file"
+	FileScript FileType = "script"
+)
+
+// GetPermissions returns the file mode for the given filetype, tightened
+// when the file holds sensitive data.
+//
+//	Example:
+//		permissions := files.GetPermissions(files.FileDir, true)
+func (f *Files) GetPermissions(filetype FileType, sensitive bool) os.FileMode {
 	resolveSensitive := func(sensitiveValue int, nonSensitiveValue int) os.FileMode {
 		if sensitive {
 			return os.FileMode(sensitiveValue)

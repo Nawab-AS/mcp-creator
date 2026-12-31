@@ -1,32 +1,30 @@
 <script lang="ts" setup>
-import { ref, type Component } from "vue";
+import { ref, type Component, onMounted, onBeforeUnmount } from "vue";
 import { useLinuxVirtualScaling } from "./assets/linuxVirtualScaling";
-import type { SyncedSettings, ProgressUpdate } from "./pages/SyncedSettings.ts";
-import { ProgressUpdates, ExitWarning, Initials } from "./components";
+import { createSyncedSettings } from "./pages/SyncedSettings.ts";
+import { ProgressUpdates, ExitWarning } from "./components";
 
 import Home from "./pages/Home.vue";
 import Projects from "./pages/Projects.vue";
 import Models from "./pages/Models.vue";
-// import Prebuilt from "./pages/Prebuilt.vue";
 import Settings from "./pages/Settings.vue";
-
-
 
 const pages = {
     "settings": Settings,
     "home": Home,
     "projects": Projects,
     "models": Models,
-    // "prebuilt": Prebuilt // TODO
 } satisfies Record<string, Component> // sets key as an 'enum' for `pages`
 
-// const name = ref("Hi S") // Initials: HS
 const page = ref<keyof typeof pages>("home")
 
-const syncedSettings = ref<SyncedSettings>({
-    modelsList: [],
-    projectsList: [],
-    updates: new Map<string, ProgressUpdate>(),
+const [syncedSettings, syncedSettingsManager] = createSyncedSettings()
+
+onMounted(() => {
+    syncedSettingsManager.start()
+})
+onBeforeUnmount(() => {
+    syncedSettingsManager.stop()
 })
 
 // linux virtual scaling
@@ -52,7 +50,7 @@ const { isLinux } = useLinuxVirtualScaling(appElement)
                         </li>
                     </template>
                 </ul>
-                <ProgressUpdates v-model:synced-settings="syncedSettings" />
+                <ProgressUpdates />
                 <ExitWarning />
             </div>
         </div>

@@ -97,7 +97,7 @@ func (pm *ProjectManager) statusChangeHandler(UUID string) func(ProjectStatusTyp
 }
 
 // --- lifecycle ---
-func (pm *ProjectManager) LoadEngine(onProgress func(status, message string, progress float32)) error {
+func (pm *ProjectManager) StartRuntime(onProgress func(status mcpServer.PhaseType, message string, progress float32)) error {
 	err := mcpServer.OnnxStartup(onProgress)
 	if err != nil {
 		return fmt.Errorf("starting ONNX Runtime: %w", err)
@@ -118,7 +118,7 @@ func (pm *ProjectManager) StartAllProjects() []string {
 func (pm *ProjectManager) HasRunningProjects() bool {
 	for _, project := range pm.projectPointers() {
 		status := project.stateSnapshot().Status
-		if status == ProjectStatus["Online"] || status == ProjectStatus["Starting"] {
+			if status == mcpServer.StatusOnline || status == mcpServer.StatusStarting {
 			return true
 		}
 	}
@@ -185,7 +185,7 @@ func (pm *ProjectManager) GetAvailablePort() int {
 
 // --- indexing ---
 
-func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(string, string, float32)) error {
+func (pm *ProjectManager) ReindexProject(UUID string, onProgress func(status mcpServer.PhaseType, message string, progress float32)) error {
 	lock := pm.stateLock()
 	project := pm.findProjectLocked(UUID)
 	lock.Unlock()

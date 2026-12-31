@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { Events } from "@wailsio/runtime"
-import { onBeforeUnmount } from "vue"
-import type { SyncedSettings, ProgressUpdate } from "../pages/SyncedSettings.ts"
+import { type ProgressUpdate } from "../../bindings/mcp-creator/backend/models"
+import { onBeforeUnmount, ref, type Ref } from "vue"
 
-const syncedSettings = defineModel<SyncedSettings>('syncedSettings', { required: true })
-let updates = syncedSettings.value.updates // shorthand pointer access
-
-// list of timeouts to remove completed/errored updates after a delay
-const removalTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const updates: Ref<Map<string, ProgressUpdate>> = ref(new Map()) // UUID -> Update. uses Map cuz its better for frequent access
+const removalTimers = new Map<string, ReturnType<typeof setTimeout>>() // list of timeouts to remove completed/errored updates after a delay
 
 function scheduleRemoval(update: ProgressUpdate) {
     const existingTimer = removalTimers.get(update.uuid)
@@ -18,7 +15,7 @@ function scheduleRemoval(update: ProgressUpdate) {
     if (!update.isComplete && !update.isError) return
 
     const timer = setTimeout(() => {
-        updates.delete(update.uuid)
+        updates.value.delete(update.uuid)
         removalTimers.delete(update.uuid)
     }, update.isComplete ? 2000 : 4000)
     removalTimers.set(update.uuid, timer)
@@ -29,7 +26,7 @@ function scheduleRemoval(update: ProgressUpdate) {
 const unsubscribe = Events.On("progress-update", event => {
     const update = (Array.isArray(event.data) ? event.data[0] : event.data) as ProgressUpdate
     update.progress = Math.min(Math.max(update.progress, 0), 1) // clamp progress to [0, 1]
-    updates.set(update.uuid, update)
+    updates.value.set(update.uuid, update)
 
     if (update.isComplete || update.isError) scheduleRemoval(update)
 })
@@ -47,7 +44,7 @@ onBeforeUnmount(() => {
             <article v-for="[uuid, update] in updates" :key="uuid" class="update" :class="{ complete: update.isComplete, error: update.isError }">
                 <div class="header">
                     <p>
-                        <span class="status" aria-live="polite">{{ update.statusLabel }}</span>
+                        <span class="status" aria-live="polite">{{ update.status }}</span>
                         <span class="name">{{ update.name }}</span>
                         <span class="message" :title="update.message" aria-live="polite">{{ update.message }}</span>
                     </p>

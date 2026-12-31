@@ -17,8 +17,8 @@ import (
 
 var Files *files.Files
 
-func OnnxStartup(onProgressRaw func(string, string, float32)) error {
-	onProgress := func(status, message string, progressPercent float32) {
+func OnnxStartup(onProgressRaw func(PhaseType, string, float32)) error {
+	onProgress := func(status PhaseType, message string, progressPercent float32) {
 		if onProgressRaw != nil {
 			onProgressRaw(status, message, progressPercent)
 		}
@@ -27,43 +27,43 @@ func OnnxStartup(onProgressRaw func(string, string, float32)) error {
 		return nil
 	}
 
-	onProgress("start", "Initializing ONNX Runtime", 0)
+	onProgress(PhaseStart, "Initializing ONNX Runtime", 0)
 
 	onnxBinaryName, err := getOnnxBinaryName()
 	if err != nil {
-		onProgress("error", "Error getting ONNX Runtime binary name", 0)
+		onProgress(PhaseError, "Error getting ONNX Runtime binary name", 0)
 		return fmt.Errorf("error getting ONNX Runtime binary name: %w", err)
 	}
 
 	Files = &files.Files{}
 	onnxBinaryPath := Files.GetFileStoragePath(onnxBinaryName)
 
-	onProgress("progress", "Extracting ONNX Runtime", 0.5)
+	onProgress(PhaseProgress, "Extracting ONNX Runtime", 0.5)
 	if err := ensureEmbeddedLibrary(onnxBinaryPath, onnxRuntimeLibrary, onnxRuntimeSHA256); err != nil {
-		onProgress("error", "Error extracting ONNX Runtime", 0)
+		onProgress(PhaseError, "Error extracting ONNX Runtime", 0)
 		return fmt.Errorf("error extracting ONNX Runtime: %w", err)
 	}
 	if providerName, err := onnxProviderName(runtime.GOOS, runtime.GOARCH); err != nil {
-		onProgress("error", "Error getting ONNX Runtime provider name", 0)
+		onProgress(PhaseError, "Error getting ONNX Runtime provider name", 0)
 		return fmt.Errorf("error getting ONNX Runtime provider name: %w", err)
 	} else if providerName != "" {
 		providerPath := filepath.Join(filepath.Dir(onnxBinaryPath), providerName)
 		if err := ensureEmbeddedLibrary(providerPath, onnxRuntimeProviderLibrary, onnxRuntimeProviderSHA256); err != nil {
-			onProgress("error", "Error extracting ONNX Runtime provider library", 0)
+			onProgress(PhaseError, "Error extracting ONNX Runtime provider library", 0)
 			return fmt.Errorf("error extracting ONNX Runtime provider library: %w", err)
 		}
 	}
 
-	onProgress("progress", "Initializing ONNX Runtime", 0.95)
+	onProgress(PhaseProgress, "Initializing ONNX Runtime", 0.95)
 	start := time.Now().UnixNano()
 	ort.SetSharedLibraryPath(onnxBinaryPath)
 	if err := ort.InitializeEnvironment(); err != nil {
-		onProgress("error", "Could not initialize ONNX Runtime", 0)
+		onProgress(PhaseError, "Could not initialize ONNX Runtime", 0)
 		return fmt.Errorf("error initializing the ONNX Runtime library: %w", err)
 	}
 	end := time.Now().UnixNano()
 	fmt.Printf("Time taken to load environment: %d ms\n", (end-start)/1e6)
-	onProgress("complete", "ONNX Runtime started", 1)
+	onProgress(PhaseComplete, "ONNX Runtime started", 1)
 	return nil
 }
 

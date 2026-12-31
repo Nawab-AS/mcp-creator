@@ -1,69 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Events } from '@wailsio/runtime'
-import { CopyToClipboard, GetProjects } from '../../bindings/mcp-creator/backend/backend'
-import type { ProjectSummary } from '../../bindings/mcp-creator/backend/models'
+import { computed, toRefs } from 'vue'
+import type { SyncedSettings } from "./SyncedSettings.ts"
+import { CopyToClipboard } from '../../bindings/mcp-creator/backend/backend'
 
-// Keep these values aligned with StatusType in utils/projects/mcp-server/status.go.
-const SERVER_STATUS = { // TODO: remove
-    UNKNOWN: 0,
-    ONLINE: 1,
-    OFFLINE: 2,
-    INDEXING: 3,
-    ERROR: 4,
-    STARTING: 5,
-    STOPPING: 6,
-} as const
+const syncedSettings = defineModel<SyncedSettings>('syncedSettings', { required: true })
+const { projects } = toRefs(syncedSettings.value)
 
-const projects = ref<ProjectSummary[]>([])
-const loading = ref(true)
-const error = ref('')
-
-const runningProjects = computed(() => projects.value.filter(project => project.status === SERVER_STATUS.ONLINE))
-
-async function refreshProjects() {
-    try {
-        projects.value = await GetProjects()
-        error.value = ''
-    } catch (cause) {
-        error.value = cause instanceof Error ? cause.message : 'Unable to load projects'
-    } finally {
-        loading.value = false
-    }
-}
-
-const unsubscribeStatus = Events.On('project-status', event => {
-    const [projectID, status] = event.data as [string, number]
-    const project = projects.value.find(item => item.id === projectID)
-    if (project) {
-        project.status = status
-        void refreshProjects()
-    } else {
-        refreshProjects()
-    }
+const runningProjects = computed(() => {
+    return projects.value.filter((project) => project.isRunning)
 })
-
-onMounted(refreshProjects)
-onBeforeUnmount(unsubscribeStatus)
-
-function statusLabel(status?: number) { // TODO: remove
-    switch (status) {
-        case SERVER_STATUS.ONLINE:
-            return 'Online'
-        case SERVER_STATUS.OFFLINE:
-            return 'Offline'
-        case SERVER_STATUS.INDEXING:
-            return 'Indexing'
-        case SERVER_STATUS.ERROR:
-            return 'Error'
-        case SERVER_STATUS.STARTING:
-            return 'Starting'
-        case SERVER_STATUS.STOPPING:
-            return 'Stopping'
-        default:
-            return 'Unknown'
-    }
-}
 </script>
 
 <template>
@@ -79,9 +24,7 @@ function statusLabel(status?: number) { // TODO: remove
         </header>
 
         <section class="server-list" aria-label="Running servers">
-            <p v-if="loading" class="message">Loading projects...</p>
-            <p v-else-if="error" class="message error-message">{{ error }}</p>
-            <p v-else-if="projects.length === 0" class="message">No projects yet.</p>
+            <p v-if="projects.length === 0" class="message">No projects yet.</p>
             <template v-else>
                 <article v-for="project in projects" :key="project.name" class="server-card">
                     <div class="server-heading">
@@ -93,10 +36,10 @@ function statusLabel(status?: number) { // TODO: remove
                     </div>
                     <div class="server-details">
                         <span class="running-status" :class="{
-                            inactive: project.status === SERVER_STATUS.OFFLINE || project.status === SERVER_STATUS.ERROR,
-                            unknown: project.status === SERVER_STATUS.UNKNOWN
+                            inactive: project.status === 'Offline' || project.status === 'Error',
+                            unknown: project.status === 'Unknown'
                         }">
-                            <span class="status-dot"></span>{{ statusLabel(project.status) }}
+                            <span class="status-dot"></span>{{ project.status }}
                         </span>
                         <code @click="CopyToClipboard(`http://localhost:${project.port}/mcp`)">Streamable HTTP: http://localhost:{{ project.port }}/mcp</code>
                         <span v-if="project.exposedToLAN" class="lan-badge" >Exposed to LAN</span>
@@ -178,10 +121,6 @@ h1 {
 .message {
     margin: 0.5rem 0;
     color: #bdbdbd;
-}
-
-.error-message {
-    color: #e58585;
 }
 
 .server-card {

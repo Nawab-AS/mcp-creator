@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"mcp-creator/engine/files"
 	"os"
 	"path/filepath"
 )
@@ -139,7 +140,7 @@ func (pm *ProjectManager) DownloadModel(name string, onProgress func(float32)) e
 	defer pm.updateModel(name, func(m *Model) { m.IsDownloading = false })
 
 	downloadPath := pm.Files.ModelStorageDirectory(name)
-	if err := os.MkdirAll(downloadPath, pm.Files.GetPermissions("dir", false)); err != nil {
+	if err := os.MkdirAll(downloadPath, pm.Files.GetPermissions(files.FileDir, false)); err != nil {
 		return fmt.Errorf("creating model directory: %v", err)
 	}
 

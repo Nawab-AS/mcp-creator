@@ -7,8 +7,8 @@
 set -euo pipefail
 
 ONNXRUNTIME_VERSION="1.30.0"
-LIB_DIR="utils/projects/mcp-server/onnxruntime_embed"
-EMBED_FILE="utils/projects/mcp-server/onnxruntime_embed.go"
+LIB_DIR="engine/projects/mcp-server/onnxruntime_embed"
+EMBED_FILE="engine/projects/mcp-server/onnxruntime_embed.go"
 
 GOOS="${GOOS:-$(go env GOOS)}"
 GOARCH="${GOARCH:-$(go env GOARCH)}"

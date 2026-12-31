@@ -30,7 +30,7 @@ func (f *Files) GetStoragePath(path ...string) string {
 	path = append([]string{configDir, "mcp-creator"}, path...)
 	joinedPath := filepath.Join(path...)
 
-	err := os.MkdirAll(joinedPath, f.GetPermissions("dir", false))
+	err := os.MkdirAll(joinedPath, f.GetPermissions(FileDir, false))
 	if err != nil {
 		panic(fmt.Sprintf("Failed to create storage directory %s: %v", joinedPath, err))
 	}

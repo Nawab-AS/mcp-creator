@@ -1,7 +1,6 @@
 package backend
 
 import (
-	"fmt"
 	engine "mcp-creator/engine/projects"
 )
 
@@ -20,33 +19,29 @@ func (b *Backend) GetModelsSnapshot() []Model {
 // DownloadModel starts the download of a model and emits progress updates to the frontend
 func (b *Backend) DownloadModel(name string) {
 	go func() {
-		modelUpdate := b.createProgressUpdate(fmt.Sprintf("%s", name), "Downloading...")
-		modelUpdate.update(ProgressStatusProgress, "Downloading...", 0)
+		modelUpdate := b.createProgressUpdate(name)
 
-		b.RequestSync()
+		modelUpdate.RequestSync()
 		err := b.projectManager.DownloadModel(name, func(progress float32) {
-			modelUpdate.update(ProgressStatusProgress, "Downloading...", progress)
-			b.RequestSync(modelUpdate.UUID)
+			modelUpdate.update(engine.PhaseProgress, "Downloading...", progress, modelUpdate.UUID)
 		})
-		b.RequestSync()
 		if err != nil {
-			modelUpdate.update(ProgressStatusError, err.Error(), 0)
+			modelUpdate.update(engine.PhaseError, err.Error(), 0, SYNC)
 			return
 		}
-		modelUpdate.update(ProgressStatusComplete, "Model downloaded successfully", 1)
+		modelUpdate.update(engine.PhaseComplete, "Model downloaded successfully", 1, SYNC)
 	}()
 }
 
 func (b *Backend) DeleteModel(name string) {
 	go func() {
-		modelUpdate := b.createProgressUpdate(fmt.Sprintf("%s", name), "Deleting...")
-		modelUpdate.update(ProgressStatusStart, "Deleting...", 0)
+		modelUpdate := b.createProgressUpdate(name)
 		err := b.projectManager.DeleteModel(name)
-		b.RequestSync()
+		modelUpdate.RequestSync()
 		if err != nil {
-			modelUpdate.update(ProgressStatusError, err.Error(), 0)
+			modelUpdate.update(engine.PhaseError, err.Error(), 0, SYNC)
 			return
 		}
-		modelUpdate.update(ProgressStatusComplete, "Model deleted successfully", 1)
+		modelUpdate.update(engine.PhaseComplete, "Model deleted successfully", 1, SYNC)
 	}()
 }
